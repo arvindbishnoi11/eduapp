@@ -53,13 +53,23 @@ export class Repo {
     const meta = await this.client.meta("sheets.properties(title)");
     const existingTabs = (meta.sheets || []).map(s => s.properties.title);
     const headers = {};
-    // Fetch existing tab headers concurrently instead of waiting for each
-    // Google Sheets round-trip one by one on every cold isolate.
+    // Read the full header row so writes follow the actual user column order.
     await Promise.all(TAB_NAMES.filter(tab => existingTabs.includes(tab)).map(async tab => {
-      try { headers[tab] = (await this.client.values(rowRange(tab, 1, TABS[tab].length)))[0] || []; }
+      try { headers[tab] = (await this.client.values(rowRange(tab, 1, 52)))[0] || []; }
       catch { headers[tab] = []; }
     }));
     const plan = schemaPlan(existingTabs, headers);
+    plan.headers = {};
+    for (const [tab, canonical] of Object.entries(TABS)) {
+      if (!existingTabs.includes(tab)) {
+        plan.headers[tab] = [...canonical];
+        continue;
+      }
+      const current = (headers[tab] || []).map(h => String(h ?? "").trim());
+      while (current.length && !current[current.length - 1]) current.pop();
+      const missing = plan.addColumns.find(item => item.title === tab)?.missing || [];
+      plan.headers[tab] = [...current, ...missing];
+    }
     if (plan.addTabs.length) {
       await this.client.batchUpdate({ requests: plan.addTabs.map(t => ({ addSheet: { properties: { title: t.title } } })) });
     }
@@ -121,7 +131,9 @@ export class Repo {
 
   /** Insert (or replace) a record. Returns the stored object. */
   async put(tab, record) {
-    const headers = TABS[tab];
+    // Discover/repair schema before composing a row. Reads remain schema-free.
+    await this.ensureSchema();
+    const headers = this.cache.schema?.plan?.headers?.[tab] || TABS[tab];
     const existing = record.ID ? await this.find(tab, record.ID) : null;
     const now = new Date().toISOString();
     const merged = { ...(existing || {}), ...record };
