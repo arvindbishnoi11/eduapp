@@ -17,7 +17,7 @@ const READ_RANGE = "A:AZ";
 const isolates = new Map(); // sheetId -> { rows: Map(tab -> {at, rows}), schema: {at} }
 
 function cacheFor(sheetId) {
-  if (!isolates.has(sheetId)) isolates.set(sheetId, { rows: new Map(), schema: null });
+  if (!isolates.has(sheetId)) isolates.set(sheetId, { rows: new Map(), schema: null, schemaPromise: null, pendingReads: new Map() });
   return isolates.get(sheetId);
 }
 
@@ -39,7 +39,15 @@ export class Repo {
   }
 
   /** Create missing tabs + append missing header columns. Never overwrites data. */
-  async ensureSchema({ force = false } = {}) {
+  async ensureSchema(options = {}) {
+    if (this.cache.schemaPromise) return this.cache.schemaPromise;
+    const promise = this._ensureSchema(options);
+    this.cache.schemaPromise = promise;
+    try { return await promise; }
+    finally { if (this.cache.schemaPromise === promise) this.cache.schemaPromise = null; }
+  }
+
+  async _ensureSchema({ force = false } = {}) {
     const cached = this.cache.schema;
     if (!force && cached && Date.now() - cached.at < SCHEMA_TTL_MS) return cached.plan;
     const meta = await this.client.meta("sheets.properties(title)");
@@ -71,15 +79,22 @@ export class Repo {
   async all(tab) {
     const hit = this.cache.rows.get(tab);
     if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.rows;
-    let values = [];
-    try { values = await this.client.values(`'${tab.replace(/'/g, "''")}'!${READ_RANGE}`); }
-    catch (e) {
-      if (e.status === 400 || /Unable to parse range|does not exist/i.test(e.message || "")) values = [];
-      else throw e;
-    }
-    const rows = rowsToObjects(values);
-    this.cache.rows.set(tab, { at: Date.now(), rows });
-    return rows;
+    const pending = this.cache.pendingReads.get(tab);
+    if (pending) return pending;
+    const promise = (async () => {
+      let values = [];
+      try { values = await this.client.values(`'${tab.replace(/'/g, "''")}'!${READ_RANGE}`); }
+      catch (e) {
+        if (e.status === 400 || /Unable to parse range|does not exist/i.test(e.message || "")) values = [];
+        else throw e;
+      }
+      const rows = rowsToObjects(values);
+      this.cache.rows.set(tab, { at: Date.now(), rows });
+      return rows;
+    })();
+    this.cache.pendingReads.set(tab, promise);
+    try { return await promise; }
+    finally { if (this.cache.pendingReads.get(tab) === promise) this.cache.pendingReads.delete(tab); }
   }
 
   async find(tab, id) {
