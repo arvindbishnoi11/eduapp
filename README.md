@@ -5,7 +5,7 @@ Free-tier educational learning portal for JEE, NEET, Class 11 and Class 12.
 ## Architecture
 - Cloudflare Pages Free: static frontend hosting
 - Firebase Authentication: email/password login
-- Google Apps Script: free-tier secure server-side bridge
+- Cloudflare Pages Functions: secure server-side Google Sheets bridge
 - Google Sheets: course content
 
 No Firebase Functions and no Cloudflare Worker are required.
@@ -15,7 +15,7 @@ The Google service-account key must be created in **JSON** format. The previousl
 
 **Do not commit the service-account JSON or a populated .env file to GitHub. Do not add the private JSON key to Cloudflare Pages variables.** This site is a static frontend; any secret embedded in its build can be downloaded by visitors. Cloudflare Pages environment variables are not a secure place for a key that browser code needs to read.
 
-The service-account JSON belongs in Google Apps Script **Script Properties** (server-side), under `GOOGLE_SERVICE_ACCOUNT_JSON`. The Firebase web API key is public client configuration and is already configured in `src/main.js`.
+The service-account JSON belongs in Cloudflare Pages **Secrets** (server-side), under `SHEET_JSON`. The Firebase web API key is public client configuration and is already configured in `src/main.js`.
 
 ## Firebase setup
 Firebase project: `easygame-de150`
@@ -37,19 +37,11 @@ Service-account email:
 2. Create a replacement service-account key and choose **JSON** as the key type. Keep the downloaded file private.
 3. Ensure **Google Sheets API** is enabled in the service account's Google Cloud project.
 4. Share the spreadsheet with the service-account email above as **Viewer** (read-only access is enough for the current app).
-5. Open https://script.google.com/ and create a new Apps Script project.
-6. Copy `apps-script/Code.gs` from this repository into the Apps Script editor and save.
-7. Apps Script → Project Settings → Script Properties: add:
-   - `GOOGLE_SERVICE_ACCOUNT_JSON` = the complete contents of the new JSON key file
-   - `FIREBASE_API_KEY` = Firebase web API key for `easygame-de150`
-8. In the Apps Script editor, run `testConnection` once and approve permissions. It should log the spreadsheet tab names.
-9. Deploy → New deployment → **Web app**:
-   - Execute as: **Me**
-   - Who has access: **Anyone**
-   - Deploy and copy the Web app URL ending in `/exec`.
-10. In `src/main.js`, replace `PASTE_APPS_SCRIPT_WEB_APP_URL_HERE` in `SHEETS_API_URL` with that URL, then commit the change. This URL is not a private key.
+5. In Cloudflare Pages → Settings → Variables and secrets, add `SHEET_JSON` as an encrypted **Secret** containing the complete service-account JSON. Add it to the Production environment (and Preview too if you test preview deployments).
+6. Redeploy the Pages project so the Pages Function receives the secret.
+7. Ensure the spreadsheet is shared with `examcrack@long-disk-515710-g2.iam.gserviceaccount.com` as Viewer and Google Sheets API is enabled in that service account's Cloud project.
 
-The endpoint checks a Firebase sign-in token before returning spreadsheet data. The current implementation is read-only; it does not write student attempts or results.
+The `/api/sheets` Cloudflare Pages Function checks the Firebase sign-in token before returning spreadsheet data. It reads the spreadsheet ID configured in `functions/api/sheets.js`. The current implementation is read-only; it does not write student attempts or results.
 
 ## Cloudflare Pages
 Connect the GitHub repository `arvindbishnoi11/eduapp` to Cloudflare Pages:
@@ -60,7 +52,7 @@ Connect the GitHub repository `arvindbishnoi11/eduapp` to Cloudflare Pages:
 - Build output directory: `/`
 - Root directory: `/`
 
-No Pages environment variables are needed for the current static frontend. The private JSON stays in Apps Script Script Properties, not GitHub or Pages.
+Set `SHEET_JSON` as an encrypted Pages Secret. Never expose it to browser code, commit it to GitHub, or use a `VITE_`/`PUBLIC_` variable name.
 
 ## Sheet structure
 Create tabs named to match the course tracks:
