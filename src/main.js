@@ -1,183 +1,58 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAnalytics, isSupported } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
-import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 
-// Firebase web configuration is public by design. Never place a service-account key here.
-const firebaseConfig = {
-  apiKey: "AIzaSyBoeM_QXo4wdcDHN3oTUminCtJF4AFbtk4",
-  authDomain: "easygame-de150.firebaseapp.com",
-  projectId: "easygame-de150",
-  storageBucket: "easygame-de150.firebasestorage.app",
-  messagingSenderId: "160750797102",
-  appId: "1:160750797102:web:06f26de5eab90b6dc7fabf",
-  measurementId: "G-DYY1TNCHRV"
-};
-
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-isSupported().then(ok => ok && getAnalytics(app)).catch(() => {});
-
-const modal = document.querySelector("#auth-modal");
-const form = document.querySelector("#auth-form");
-const message = document.querySelector("#auth-message");
-const submit = document.querySelector(".auth-submit");
-const toast = document.querySelector("#toast");
-let mode = "login";
-let toastTimer;
-
-function showToast(text) {
-  toast.textContent = text;
-  toast.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove("show"), 3200);
-}
-function openModal(nextMode = "login") {
-  setMode(nextMode);
-  modal.classList.remove("hidden");
-  document.body.classList.add("modal-open");
-  setTimeout(() => document.querySelector("#auth-email").focus(), 80);
-}
-function closeModal() {
-  modal.classList.add("hidden");
-  document.body.classList.remove("modal-open");
-  message.textContent = "";
-}
-function setMode(nextMode) {
-  mode = nextMode;
-  document.querySelectorAll(".auth-tab").forEach(tab => tab.classList.toggle("active", tab.dataset.mode === mode));
-  submit.innerHTML = mode === "login" ? "Sign in <span>↗</span>" : "Create account <span>↗</span>";
-  document.querySelector("#auth-password").autocomplete = mode === "login" ? "current-password" : "new-password";
-  message.textContent = "";
-}
-document.querySelector("#auth-open").addEventListener("click", () => openModal("login"));
-document.querySelector("#hero-start").addEventListener("click", () => openModal("signup"));
-document.querySelector("#cta-signup").addEventListener("click", () => openModal("signup"));
-document.querySelectorAll("[data-close]").forEach(el => el.addEventListener("click", closeModal));
-document.querySelectorAll(".auth-tab").forEach(tab => tab.addEventListener("click", () => setMode(tab.dataset.mode)));
-document.addEventListener("keydown", e => { if (e.key === "Escape" && !modal.classList.contains("hidden")) closeModal(); });
-
-form.addEventListener("submit", async event => {
-  event.preventDefault();
-  const email = document.querySelector("#auth-email").value.trim();
-  const password = document.querySelector("#auth-password").value;
-  submit.disabled = true;
-  submit.textContent = mode === "login" ? "Signing in…" : "Creating account…";
-  message.textContent = "";
-  try {
-    if (mode === "login") await signInWithEmailAndPassword(auth, email, password);
-    else await createUserWithEmailAndPassword(auth, email, password);
-    closeModal();
-    showToast(mode === "login" ? "Welcome back!" : "Account created successfully!");
-  } catch (error) {
-    const errors = {
-      "auth/invalid-credential": "Email or password is incorrect.",
-      "auth/email-already-in-use": "An account already exists with this email.",
-      "auth/weak-password": "Choose a stronger password (at least 6 characters).",
-      "auth/invalid-email": "Enter a valid email address.",
-      "auth/too-many-requests": "Too many attempts. Please try again later."
-    };
-    message.textContent = errors[error.code] || error.message;
-  } finally {
-    submit.disabled = false;
-    submit.innerHTML = mode === "login" ? "Sign in <span>↗</span>" : "Create account <span>↗</span>";
-  }
-});
-
-onAuthStateChanged(auth, user => {
-  const button = document.querySelector("#auth-open");
-  if (user) {
-    button.textContent = "Sign out";
-    button.onclick = async () => {
-      await signOut(auth);
-      showToast("You have been signed out.");
-    };
-    document.querySelector(".status-text").textContent = user.email;
-  } else {
-    button.textContent = "Sign in";
-    button.onclick = () => openModal("login");
-    document.querySelector(".status-text").textContent = "Your learning space";
-  }
-});
-
-// Paste the deployed Apps Script Web App URL here after deployment.
-const SHEETS_API_URL = "PASTE_APPS_SCRIPT_WEB_APP_URL_HERE";
-
-function callSheetsApi(params, idToken) {
-  return new Promise((resolve, reject) => {
-    if (SHEETS_API_URL.includes("PASTE_")) {
-      reject(new Error("Google Sheets connection is not configured yet. Follow the setup steps in README."));
-      return;
-    }
-    const callbackName = "__easyGameCallback" + Date.now() + Math.floor(Math.random() * 10000);
-    const query = new URLSearchParams({ ...params, idToken, callback: callbackName });
-    const script = document.createElement("script");
-    const cleanup = () => {
-      delete window[callbackName];
-      script.remove();
-    };
-    const timer = setTimeout(() => { cleanup(); reject(new Error("Sheets request timed out.")); }, 15000);
-    window[callbackName] = data => {
-      clearTimeout(timer);
-      cleanup();
-      if (!data.ok) reject(new Error(data.error || "Unable to load study content."));
-      else resolve(data);
-    };
-    script.onerror = () => {
-      clearTimeout(timer);
-      cleanup();
-      reject(new Error("Could not connect to Google Sheets. Check the Apps Script deployment URL."));
-    };
-    script.src = SHEETS_API_URL + (SHEETS_API_URL.includes("?") ? "&" : "?") + query.toString();
-    document.head.appendChild(script);
-  });
-}
-
-function renderStudyData(track, data) {
-  let section = document.querySelector("#learning-content");
-  if (!section) {
-    section = document.createElement("section");
-    section.id = "learning-content";
-    section.className = "learning-content";
-    document.querySelector("#courses").appendChild(section);
-  }
-  const rows = data.values || [];
-  if (!rows.length) {
-    section.innerHTML = '<div class="learning-head"><div><span class="eyebrow">YOUR STUDY MATERIAL</span><h2>' + escapeHtml(track) + '</h2></div></div><p class="sheet-empty">This tab is empty. Add your lessons or questions to the Google Sheet.</p>';
-  } else {
-    const headers = rows[0] || [];
-    const body = rows.slice(1);
-    section.innerHTML = '<div class="learning-head"><div><span class="eyebrow">YOUR STUDY MATERIAL</span><h2>' + escapeHtml(track) + '</h2><p>' + body.length + ' records loaded from Google Sheets</p></div></div><div class="sheet-table-wrap"><table class="sheet-table"><thead><tr>' + headers.map(h => '<th>' + escapeHtml(h) + '</th>').join("") + '</tr></thead><tbody>' + body.map(row => '<tr>' + headers.map((_, i) => '<td>' + escapeHtml(row[i] ?? "") + '</td>').join("") + '</tr>').join("") + '</tbody></table></div>';
-  }
-  section.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
-}
-
-document.querySelectorAll("[data-track]").forEach(card => {
-  card.addEventListener("click", async () => {
-    const track = card.dataset.track;
-    const user = auth.currentUser;
-    if (!user) {
-      showToast("Sign in to open your " + track + " study space.");
-      openModal("login");
-      return;
-    }
-    card.disabled = true;
-    try {
-      const token = await user.getIdToken();
-      const tabs = await callSheetsApi({ action: "tabs" }, token);
-      const normal = value => String(value).toLowerCase().replace(/[^a-z0-9]/g, "");
-      const aliases = track === "Class 11" ? ["class11", "11th", "xi"] :
-        track === "Class 12" ? ["class12", "12th", "xii"] : [normal(track)];
-      const tab = tabs.tabs.find(name => aliases.some(alias => normal(name).includes(alias)));
-      if (!tab) throw new Error("No matching sheet tab found for " + track + ". Available tabs: " + tabs.tabs.join(", "));
-      const data = await callSheetsApi({ tab }, token);
-      renderStudyData(track, data);
-    } catch (error) {
-      showToast(error.message);
-    } finally {
-      card.disabled = false;
-    }
-  });
-});
+const firebaseConfig={apiKey:"AIzaSyBoeM_QXo4wdcDHN3oTUminCtJF4AFbtk4",authDomain:"easygame-de150.firebaseapp.com",projectId:"easygame-de150",storageBucket:"easygame-de150.firebasestorage.app",messagingSenderId:"160750797102",appId:"1:160750797102:web:06f26de5eab90b6dc7fabf",measurementId:"G-DYY1TNCHRV"};
+const app=initializeApp(firebaseConfig),auth=getAuth(app);isSupported().then(ok=>ok&&getAnalytics(app)).catch(()=>{});
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const modal=$("#auth-modal"),form=$("#auth-form"),message=$("#auth-message"),submit=$(".auth-submit"),toast=$("#toast");
+let mode="login",currentUser=null,profile=null,tests=[],results=[],studyTabs=[],toastTimer,activeFilter="all",onboardStep=0,draft={name:"",exam:"",level:""};
+const SHEETS_API_URL="PASTE_APPS_SCRIPT_WEB_APP_URL_HERE";
+function showToast(t){toast.textContent=t;toast.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove("show"),3400)}
+function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function profileKey(uid){return "easygame-profile-"+uid}
+function getSavedProfile(user){try{return JSON.parse(localStorage.getItem(profileKey(user.uid))||"null")}catch{return null}}
+function saveProfile(user,p){localStorage.setItem(profileKey(user.uid),JSON.stringify(p))}
+function setMode(next){mode=next;$$(".auth-tab").forEach(t=>t.classList.toggle("active",t.dataset.mode===mode));submit.innerHTML=mode==="login"?"Sign in <span>↗</span>":"Create account <span>↗</span>";$("#auth-password").autocomplete=mode==="login"?"current-password":"new-password";message.textContent=""}
+function openAuth(next="login"){setMode(next);modal.classList.remove("hidden");document.body.classList.add("modal-open")}
+function closeAuth(){modal.classList.add("hidden");document.body.classList.remove("modal-open");message.textContent=""}
+$("#auth-open").addEventListener("click",()=>currentUser?showDashboard():openAuth("login"));
+$("#hero-start").addEventListener("click",()=>openAuth("signup"));$("#cta-signup").addEventListener("click",()=>openAuth("signup"));
+$$("[data-close]").forEach(x=>x.addEventListener("click",closeAuth));$$(".auth-tab").forEach(t=>t.addEventListener("click",()=>setMode(t.dataset.mode)));
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.classList.contains("hidden"))closeAuth()});
+form.addEventListener("submit",async e=>{e.preventDefault();const email=$("#auth-email").value.trim(),password=$("#auth-password").value;submit.disabled=true;submit.textContent=mode==="login"?"Signing in…":"Creating account…";message.textContent="";
+try{if(mode==="login")await signInWithEmailAndPassword(auth,email,password);else await createUserWithEmailAndPassword(auth,email,password);closeAuth();}catch(err){const map={"auth/invalid-credential":"Email or password is incorrect.","auth/email-already-in-use":"An account already exists with this email.","auth/weak-password":"Choose a stronger password (at least 6 characters).","auth/invalid-email":"Enter a valid email address.","auth/too-many-requests":"Too many attempts. Try again later."};message.textContent=map[err.code]||err.message}finally{submit.disabled=false;submit.innerHTML=mode==="login"?"Sign in <span>↗</span>":"Create account <span>↗</span>"}});
+function showOnboarding(){onboardStep=0;draft={name:currentUser.displayName||"",exam:"",level:""};renderOnboarding();$("#onboarding-modal").classList.remove("hidden");document.body.classList.add("modal-open")}
+function renderOnboarding(){const step=$("#onboarding-step"),fill=$("#step-fill"),back=$("#step-back"),next=$("#step-next");fill.style.width=((onboardStep+1)/3*100)+"%";back.classList.toggle("hidden",onboardStep===0);next.innerHTML=onboardStep===2?"Finish setup <span>✓</span>":"Continue <span>↗</span>";$("#onboarding-error").textContent="";
+if(onboardStep===0){step.innerHTML='<h2>What should we<br>call you?</h2><p class="modal-sub">Your name will appear on your personal dashboard.</p><label for="student-name">Your full name</label><input id="student-name" maxlength="50" placeholder="Enter your name" value="'+escapeHtml(draft.name)+'" autocomplete="name">'}
+if(onboardStep===1){step.innerHTML='<h2>Which exam are<br>you targeting?</h2><p class="modal-sub">We will personalise your study space.</p><div class="choice-grid"><button class="choice-card '+(draft.exam==="JEE"?"selected":"")+'" data-choice="exam" data-value="JEE"><span class="choice-symbol">∑</span><b>JEE</b><small>Engineering</small></button><button class="choice-card '+(draft.exam==="NEET"?"selected":"")+'" data-choice="exam" data-value="NEET"><span class="choice-symbol">＋</span><b>NEET</b><small>Medical</small></button></div>'}
+if(onboardStep===2){step.innerHTML='<h2>Which stage are<br>you in?</h2><p class="modal-sub">Choose your current preparation level.</p><div class="choice-grid level-grid"><button class="choice-card '+(draft.level==="Class 11"?"selected":"")+'" data-choice="level" data-value="Class 11"><b>Class 11th</b><small>Building foundations</small></button><button class="choice-card '+(draft.level==="Class 12"?"selected":"")+'" data-choice="level" data-value="Class 12"><b>Class 12th</b><small>Board + entrance prep</small></button><button class="choice-card '+(draft.level==="Dropper"?"selected":"")+'" data-choice="level" data-value="Dropper"><b>Dropper</b><small>Focused repeat year</small></button></div>'}
+$$("[data-choice]").forEach(b=>b.addEventListener("click",()=>{draft[b.dataset.choice]=b.dataset.value;renderOnboarding()}))}
+$("#step-back").addEventListener("click",()=>{if(onboardStep>0){onboardStep--;renderOnboarding()}});
+$("#step-next").addEventListener("click",async()=>{if(onboardStep===0){draft.name=$("#student-name").value.trim();if(draft.name.length<2){$("#onboarding-error").textContent="Please enter a name with at least 2 characters.";return}}if(onboardStep===1&&!draft.exam){$("#onboarding-error").textContent="Please select JEE or NEET.";return}if(onboardStep===2){if(!draft.level){$("#onboarding-error").textContent="Please select your class.";return}const b=$("#step-next");b.disabled=true;b.textContent="Saving…";try{await updateProfile(currentUser,{displayName:draft.name});profile={...draft};saveProfile(currentUser,profile);$("#onboarding-modal").classList.add("hidden");document.body.classList.remove("modal-open");showDashboard();loadDashboardData()}catch(e){$("#onboarding-error").textContent=e.message}finally{b.disabled=false}return}onboardStep++;renderOnboarding()});
+function setDashboardView(view){$$(".nav-item[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));$$(".dash-view").forEach(v=>v.classList.add("hidden"));$("#view-"+view).classList.remove("hidden");}
+function showDashboard(){if(!currentUser)return;$("#public-home").classList.add("hidden");$("footer").classList.add("hidden");$("#dashboard").classList.remove("hidden");$("#auth-open").textContent="Dashboard";profile=getSavedProfile(currentUser)||{name:currentUser.displayName||"Student",exam:"JEE",level:"Class 11"};const name=profile.name||currentUser.displayName||"Student";$("#side-name").textContent=name;$("#side-track").textContent=(profile.exam||"").toUpperCase()+" · "+(profile.level||"");$("#side-avatar").textContent=name.charAt(0).toUpperCase();$("#top-avatar").textContent=name.charAt(0).toUpperCase();$("#dash-greeting").textContent="Welcome back, "+name.split(" ")[0]+"!";$("#today-label").textContent=new Intl.DateTimeFormat("en-IN",{weekday:"short",day:"numeric",month:"short"}).format(new Date());setDashboardView("overview");}
+function showHome(){currentUser=null;$("#dashboard").classList.add("hidden");$("#public-home").classList.remove("hidden");$("footer").classList.remove("hidden");$("#auth-open").textContent="Sign in";$("#auth-open").onclick=()=>openAuth("login")}
+$$(".nav-item[data-view]").forEach(b=>b.addEventListener("click",()=>setDashboardView(b.dataset.view)));
+$$("[data-go]").forEach(b=>b.addEventListener("click",()=>setDashboardView(b.dataset.go)));
+$("#signout").addEventListener("click",()=>signOut(auth));$("#edit-profile").addEventListener("click",()=>showOnboarding());
+function callSheetsApi(params,token){return new Promise((resolve,reject)=>{if(SHEETS_API_URL.includes("PASTE_")){reject(new Error("Google Sheets API URL is not connected in src/main.js."));return}const cb="__egcb"+Date.now()+Math.floor(Math.random()*9999),q=new URLSearchParams({...params,idToken:token,callback:cb}),s=document.createElement("script"),cleanup=()=>{delete window[cb];s.remove()},timer=setTimeout(()=>{cleanup();reject(new Error("Google Sheets request timed out."))},15000);window[cb]=data=>{clearTimeout(timer);cleanup();data.ok?resolve(data):reject(new Error(data.error||"Unable to load data"))};s.onerror=()=>{clearTimeout(timer);cleanup();reject(new Error("Could not connect to Google Sheets."))};s.src=SHEETS_API_URL+(SHEETS_API_URL.includes("?")?"&":"?")+q.toString();document.head.appendChild(s)})}
+const norm=s=>String(s??"").toLowerCase().replace(/[^a-z0-9]/g,"");
+function col(row,keys){const headers=row.__headers||[];for(const k of keys){const i=headers.findIndex(h=>norm(h)===norm(k));if(i>=0)return row.values[i]??""}return ""}
+function parseRows(data){const values=data?.values||[];if(values.length<2)return[];const headers=values[0].map(v=>String(v).trim());return values.slice(1).filter(r=>r.some(x=>String(x??"").trim())).map(r=>({values:r,__headers:headers}))}
+function dateVal(v){if(!v)return null;const d=new Date(v);return Number.isNaN(d.getTime())?null:d}
+function testStatus(t){const raw=norm(col(t,["Status","Test Status"]));if(["completed","closed","ended","resultdeclared"].includes(raw))return"completed";if(["live","active","ongoing"].includes(raw))return"live";const start=dateVal(col(t,["Start DateTime","Start Time","Start","Date","Test Date"])),end=dateVal(col(t,["End DateTime","End Time","End"])),now=new Date();if(start&&end){if(now>=start&&now<=end)return"live";if(now<start)return"upcoming";return"completed"}if(start&&now<start)return"upcoming";return raw==="upcoming"?"upcoming":"upcoming"}
+function testTitle(t){return col(t,["Test Name","Title","Name","Test"])||"Practice test"}
+function testCard(t){const status=testStatus(t),start=col(t,["Start DateTime","Start Time","Start","Date","Test Date"]),duration=col(t,["Duration","Duration (mins)","Time"]),subject=col(t,["Subject","Subjects","Topic"]),desc=col(t,["Description","Instructions"]);return '<article class="test-card"><div class="test-card-top"><span class="status-pill '+status+'">'+(status==="live"?"● LIVE":status==="upcoming"?"UPCOMING":"COMPLETED")+'</span><span class="test-duration">'+escapeHtml(duration?duration+" min":"Test")+'</span></div><h3>'+escapeHtml(testTitle(t))+'</h3><p>'+escapeHtml(subject||desc||"Test for "+(profile?.exam||"your preparation"))+'</p><div class="test-card-foot"><span>'+escapeHtml(start||"Schedule to be announced")+'</span>'+(status==="live"?'<span class="test-action">Start test ↗</span>':status==="upcoming"?'<span class="test-action muted-action">Coming soon</span>':'<span class="test-action muted-action">View details</span>')+'</div></article>'}
+function resultCard(r){const title=col(r,["Test Name","Test","Title","Name"])||"Test result",score=col(r,["Score","Marks","Obtained Marks"]),total=col(r,["Total Marks","Maximum Marks","Max Marks","Out Of"]),date=col(r,["Date","Test Date","Submitted At","Attempt Date"]),percent=col(r,["Percentage","Percent"]),rank=col(r,["Rank","AIR"]);return '<article class="result-row"><div class="result-medal">✓</div><div class="result-info"><b>'+escapeHtml(title)+'</b><small>'+escapeHtml(date||"Completed")+'</small></div><div class="result-score"><b>'+escapeHtml(score?score+(total?"/"+total:""):(percent?percent+"%":"—"))+'</b><small>'+(rank?"Rank "+escapeHtml(rank):"Score")+'</small></div></article>'}
+function empty(msg){return '<div class="empty-state"><span>✦</span><b>'+escapeHtml(msg)+'</b><small>When new data is added to your Google Sheet, it will appear here.</small></div>'}
+function renderTests(){const filtered=tests.filter(t=>activeFilter==="all"||testStatus(t)===activeFilter);$("#all-tests").innerHTML=filtered.length?filtered.map(testCard).join(""):empty("No "+(activeFilter==="all"?"tests":activeFilter+" tests")+" found.");}
+function renderResults(){const html=results.length?results.map(resultCard).join(""):empty("No results yet.");$("#all-results").innerHTML=html;$("#overview-results").innerHTML=results.length?results.slice(0,3).map(resultCard).join(""):empty("Your results will appear here.");}
+function renderDashboardData(){const live=tests.filter(t=>testStatus(t)==="live"),upcoming=tests.filter(t=>testStatus(t)==="upcoming");$("#stat-total").textContent=tests.length;$("#stat-live").textContent=live.length;$("#stat-attempted").textContent=results.length;const nums=results.map(r=>{const p=Number(String(col(r,["Percentage","Percent"])).replace("%",""));if(Number.isFinite(p)&&p>0)return p;const s=Number(col(r,["Score","Marks","Obtained Marks"])),m=Number(col(r,["Total Marks","Maximum Marks","Max Marks","Out Of"]));return m>0?s/m*100:NaN}).filter(Number.isFinite);$("#stat-average").textContent=nums.length?(nums.reduce((a,b)=>a+b,0)/nums.length).toFixed(1)+"%":"—";$("#test-count").textContent=live.length;$("#overview-live").innerHTML=live.length?live.slice(0,2).map(testCard).join(""):empty("No live tests right now.");$("#overview-upcoming").innerHTML=upcoming.length?upcoming.slice(0,2).map(testCard).join(""):empty("No upcoming tests.");renderTests();renderResults()}
+async function loadDashboardData(){if(!currentUser)return;["#overview-live","#overview-upcoming","#overview-results","#all-tests","#all-results"].forEach(s=>$(s).innerHTML='<div class="loading-state">Loading from Google Sheets…</div>');try{const token=await currentUser.getIdToken(),tabs=await callSheetsApi({action:"tabs"},token);studyTabs=tabs.tabs||[];const testTab=studyTabs.find(n=>norm(n)==="tests"),resultTab=studyTabs.find(n=>norm(n)==="results");const wanted=[testTab?callSheetsApi({tab:testTab},token):Promise.resolve({values:[]}),resultTab?callSheetsApi({tab:resultTab},token):Promise.resolve({values:[]})];const [td,rd]=await Promise.all(wanted);tests=parseRows(td);results=parseRows(rd);renderDashboardData();if(!testTab||!resultTab)showToast("Add Tests and Results tabs to your Google Sheet to enable these sections.");}catch(e){const msg=e.message||"Could not load dashboard data.";["#overview-live","#overview-upcoming","#overview-results","#all-tests","#all-results"].forEach(s=>$(s).innerHTML=empty(msg));showToast(msg)}}
+$$(".filter-tab").forEach(b=>b.addEventListener("click",()=>{activeFilter=b.dataset.filter;$$(".filter-tab").forEach(x=>x.classList.toggle("active",x===b));renderTests()}));
+function renderStudyMenu(){const tracks=[profile?.exam,profile?.level].filter(Boolean);$("#study-tracks").innerHTML=[...new Set(tracks)].map(t=>'<button class="study-track-card" data-study="'+escapeHtml(t)+'"><b>'+escapeHtml(t)+'</b><span>Open study material ↗</span></button>').join("");$$("[data-study]").forEach(b=>b.addEventListener("click",()=>loadStudy(b.dataset.study)))}
+async function loadStudy(track){try{const token=await currentUser.getIdToken(),tabs=await callSheetsApi({action:"tabs"},token),n=tabs.tabs.find(x=>norm(x).includes(norm(track)));if(!n)throw new Error("No sheet tab found for "+track);const d=await callSheetsApi({tab:n},token),rows=d.values||[],headers=rows[0]||[];$("#study-content").innerHTML=rows.length>1?'<div class="learning-head"><h2>'+escapeHtml(track)+'</h2><p>'+ (rows.length-1)+' study records</p></div><div class="sheet-table-wrap"><table class="sheet-table"><thead><tr>'+headers.map(h=>'<th>'+escapeHtml(h)+'</th>').join("")+'</tr></thead><tbody>'+rows.slice(1).map(r=>'<tr>'+headers.map((_,i)=>'<td>'+escapeHtml(r[i]??"")+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>':empty("No study content available yet.")}catch(e){$("#study-content").innerHTML=empty(e.message)}}
+onAuthStateChanged(auth,user=>{currentUser=user;if(user){const saved=getSavedProfile(user);if(!saved||!saved.name||!saved.exam||!saved.level){$("#public-home").classList.add("hidden");showOnboarding()}else{profile=saved;showDashboard();loadDashboardData();renderStudyMenu()}$("#auth-open").textContent="Dashboard";$("#auth-open").onclick=showDashboard;$(".status-text").textContent=user.email||"Signed in"}else{showHome();$(".status-text").textContent="Your learning space"}});
+$("#edit-profile").addEventListener("click",()=>{showOnboarding()});
+$$(".nav-item[data-view]").forEach(b=>b.addEventListener("click",()=>{setDashboardView(b.dataset.view);if(b.dataset.view==="study")renderStudyMenu()}));
