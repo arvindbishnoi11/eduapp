@@ -49,9 +49,12 @@ export function schemaPlan(existingTabs, existingHeaders = {}) {
   const addColumns = [];
   for (const [name, headers] of Object.entries(TABS)) {
     if (!existing.has(name)) { addTabs.push({ title: name, headers }); continue; }
-    const current = (existingHeaders[name] || []).map(h => String(h).trim()).filter(Boolean);
-    const missing = headers.filter(h => !current.some(c => normKey(c) === normKey(h)));
-    if (missing.length) addColumns.push({ title: name, missing, offset: Math.max(current.length, 1) });
+    // Preserve the exact existing column order. An empty existing tab must
+    // start at column A (offset 0), not B; otherwise every field shifts.
+    const current = (existingHeaders[name] || []).map(h => String(h ?? "").trim());
+    while (current.length && !current[current.length - 1]) current.pop();
+    const missing = headers.filter(h => !current.some(c => c && normKey(c) === normKey(h)));
+    if (missing.length) addColumns.push({ title: name, missing, offset: current.length });
   }
   return { addTabs, addColumns };
 }
