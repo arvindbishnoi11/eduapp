@@ -7,7 +7,7 @@
 import { h, clear } from "../../core/dom.js";
 import { icon } from "../../core/icons.js";
 import { api } from "../../core/api.js";
-import { setDisplayName } from "../../core/auth.js";
+import { auth, setDisplayName } from "../../core/auth.js";
 import { loadSession, profile as getProfile } from "../../core/store.js";
 import { navigate } from "../../core/router.js";
 import { toast } from "../../core/toast.js";
@@ -21,7 +21,8 @@ export function renderOnboarding({ query = {} } = {}) {
   // Treat that fallback as missing, but keep a real name entered at signup.
   const emailPrefix = String(existing.email || "").split("@")[0].trim().toLowerCase();
   const savedName = String(existing.name || "").trim();
-  const profileName = savedName && savedName.toLowerCase() !== emailPrefix ? savedName : "";
+  const firebaseName = String(auth.currentUser?.displayName || "").trim();
+  const profileName = savedName && savedName.toLowerCase() !== emailPrefix ? savedName : firebaseName;
   const draft = {
     name: profileName,
     exam: query.exam || existing.exam || "",
@@ -226,7 +227,10 @@ export function renderOnboarding({ query = {} } = {}) {
       const combined = [goalText.value.trim(), draft.goals].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(" · ");
       draft.goals = combined.slice(0, 500);
     }
-    if (step === 3) { busy.value = true; await save(); busy.value = false; if (error.textContent) return; }
+    busy.value = true;
+    await save();
+    busy.value = false;
+    if (error.textContent) return;
     step++;
     render();
   }
@@ -237,7 +241,7 @@ export function renderOnboarding({ query = {} } = {}) {
     try {
       if (draft.name) await setDisplayName(draft.name);
       await api.put("/api/profile", {
-        name: draft.name,
+        ...(draft.name ? { name: draft.name } : {}),
         exam: draft.exam,
         level: draft.level,
         targetYear: draft.targetYear || undefined,
@@ -257,7 +261,16 @@ export function renderOnboarding({ query = {} } = {}) {
   }
 
   async function finish() {
-    navigate("/dashboard", { replace: true });
+    try {
+      if (!getProfile()?.onboarded) await loadSession();
+      if (!getProfile()?.onboarded) {
+        error.textContent = "Your profile is saved, but setup is not complete yet. Please check your exam and class selection.";
+        return;
+      }
+      navigate("/dashboard", { replace: true });
+    } catch (err) {
+      error.textContent = err.message || "Could not open your dashboard. Please retry.";
+    }
   }
 
   render();
