@@ -122,8 +122,15 @@ function setStat(container, id, value) {
 }
 
 function cell(panel, span) {
-  panel.el.classList.add(span);
-  return panel.el;
+  // Most panels are { el, body }; standalone cards are already DOM elements.
+  // Accept both shapes so one optional dashboard card cannot crash the page.
+  const element = panel?.el || panel;
+  if (!element || !element.classList) {
+    console.warn("Dashboard skipped an invalid panel:", panel);
+    return h("div", { class: span });
+  }
+  element.classList.add(span);
+  return element;
 }
 
 function welcomeBanner(p, s, lvl) {
