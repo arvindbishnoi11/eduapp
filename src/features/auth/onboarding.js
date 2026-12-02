@@ -8,7 +8,7 @@ import { h, clear } from "../../core/dom.js";
 import { icon } from "../../core/icons.js";
 import { api } from "../../core/api.js";
 import { auth, setDisplayName } from "../../core/auth.js";
-import { loadSession, profile as getProfile } from "../../core/store.js";
+import { loadSession, profile as getProfile, patchProfile } from "../../core/store.js";
 import { navigate } from "../../core/router.js";
 import { toast } from "../../core/toast.js";
 import { EXAMS, CLASS_LEVELS, LANGUAGES, GOAL_PRESETS } from "../../config.js";
@@ -261,15 +261,44 @@ export function renderOnboarding({ query = {} } = {}) {
   }
 
   async function finish() {
+    if (busy.value) return;
+    busy.value = true;
+    const finishButton = body.querySelector("button");
+    if (finishButton) { finishButton.disabled = true; finishButton.textContent = "Opening dashboard…"; }
+    error.textContent = "";
     try {
-      if (!getProfile()?.onboarded) await loadSession();
-      if (!getProfile()?.onboarded) {
-        error.textContent = "Your profile is saved, but setup is not complete yet. Please check your exam and class selection.";
+      // Persist the required fields one final time. The previous step may have
+      // completed its save while the session snapshot was still stale.
+      const saved = await api.put("/api/profile", {
+        ...(draft.name ? { name: draft.name } : {}),
+        exam: draft.exam,
+        level: draft.level,
+        targetYear: draft.targetYear || undefined,
+        language: draft.language,
+        goals: draft.goals,
+        dailyGoalMinutes: draft.dailyGoalMinutes
+      });
+      if (saved?.profile) patchProfile(saved.profile);
+      const profile = saved?.profile || getProfile();
+      if (!profile?.onboarded) {
+        const missing = [
+          !profile?.name || profile.name.trim().length < 2 ? "name" : "",
+          !profile?.exam ? "exam" : "",
+          !profile?.level ? "class" : ""
+        ].filter(Boolean);
+        error.textContent = missing.length
+          ? "We couldn't verify your " + missing.join(" and ") + " in your profile. Please go Back and select it again."
+          : "Your profile was saved, but the server has not confirmed setup yet. Please retry once.";
         return;
       }
+      // Refresh in background after applying the authoritative PUT response.
+      loadSession().catch(err => console.warn("Session refresh after onboarding:", err));
       navigate("/dashboard", { replace: true });
     } catch (err) {
-      error.textContent = err.message || "Could not open your dashboard. Please retry.";
+      error.textContent = err.message || "Could not save your profile. Please retry.";
+    } finally {
+      busy.value = false;
+      if (finishButton) finishButton.disabled = false;
     }
   }
 
