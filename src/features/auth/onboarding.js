@@ -34,11 +34,14 @@ export function renderOnboarding({ query = {} } = {}) {
   const back = h("button", { class: "btn btn-ghost", type: "button" }, icon("arrow-left"), "Back");
   const next = h("button", { class: "btn btn-primary", type: "button" }, "Continue", icon("arrow-right"));
   const stepper = h("div", { class: "stepper", "aria-hidden": "true" }, ...STEPS.map(() => h("span")));
+  // Keep a direct reference: render() runs before this detached card is mounted,
+  // so document.getElementById() cannot find onboarding nodes yet.
+  const stepLabel = h("span", { class: "tiny muted", id: "ob-step-label" });
 
   const card = h("div", { class: "onboarding-card card", style: "max-width:620px;margin:0 auto" },
     h("div", { class: "row between gap-12 mb-16" },
       h("a", { class: "brand", href: "/" }, h("span", { class: "brand-mark", text: "E" }), h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))),
-      h("span", { class: "tiny muted", id: "ob-step-label" })
+      stepLabel
     ),
     stepper,
     body,
@@ -56,7 +59,7 @@ export function renderOnboarding({ query = {} } = {}) {
       el.classList.toggle("done", i < step);
       el.classList.toggle("current", i === step);
     });
-    document.getElementById("ob-step-label").textContent = `Step ${step + 1} of ${STEPS.length} · ${STEPS[step]}`;
+    stepLabel.textContent = `Step ${step + 1} of ${STEPS.length} · ${STEPS[step]}`;
     back.classList.toggle("hidden", step === 0);
     next.classList.toggle("hidden", step === STEPS.length - 1);
 
