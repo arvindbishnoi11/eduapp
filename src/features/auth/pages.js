@@ -10,7 +10,7 @@ function shell({ title, subtitle, children, footer }) {
   return h("div", { class: "auth-card" },
     h("div", { class: "card" },
       h("div", { class: "auth-head" },
-        h("a", { class: "brand", href: "/" }, h("span", { class: "brand-mark", text: "E" }), h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))),
+        h("a", { class: "brand", href: "/" }, h("img", { class: "brand-logo-icon", src: "/favicon.svg?v=4", alt: "", width: "34", height: "34" }), h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))),
         h("h1", { text: title }),
         h("p", { text: subtitle })
       ),
