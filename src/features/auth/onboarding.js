@@ -8,7 +8,7 @@ import { h, clear } from "../../core/dom.js";
 import { icon } from "../../core/icons.js";
 import { api } from "../../core/api.js";
 import { auth, setDisplayName } from "../../core/auth.js";
-import { profile as getProfile, loadSession } from "../../core/store.js";
+import { profile as getProfile, patchProfile } from "../../core/store.js";
 import { navigate } from "../../core/router.js";
 import { toast } from "../../core/toast.js";
 import { EXAMS, CLASS_LEVELS, LANGUAGES, GOAL_PRESETS } from "../../config.js";
@@ -263,13 +263,14 @@ export function renderOnboarding({ query = {} } = {}) {
       if (!saved?.profile?.onboarded) {
         throw new Error("Your profile could not be confirmed as complete. Please retry; your selections are still on this screen.");
       }
-      // Verify the write by reloading the authoritative server session. This
-      // prevents a locally patched profile from hiding a failed Sheets write.
-      try { await setDisplayName(draft.name.trim()); } catch (nameError) { console.warn("Firebase display name sync:", nameError); }
-      const session = await loadSession();
-      if (!session?.profile?.onboarded) {
-        throw new Error("Your details were submitted, but the saved profile could not be verified. Please retry once; do not create another account.");
+      // Verify directly against the persisted profile row; this is lighter
+      // than loading the entire dashboard session just to confirm onboarding.
+      const verified = await api.get("/api/profile");
+      if (!verified?.profile?.onboarded) {
+        throw new Error("Your profile was submitted but the saved name, exam and class could not be read back. Your account is safe; please contact support.");
       }
+      patchProfile(verified.profile);
+      try { await setDisplayName(draft.name.trim()); } catch (nameError) { console.warn("Firebase display name sync:", nameError); }
       toast.success("Your complete profile has been saved.", { title: "Welcome to EasyGame" });
       navigate("/dashboard", { replace: true });
     } catch (err) {
