@@ -77,7 +77,7 @@ async function sheetsWrite(token, path, body) {
   });
   const data = await readJson(response);
   if (!response.ok) {
-    const msg = data.error?.message || (data.raw ? "Google returned a non-JSON response: " + data.raw.slice(0, 180).replace(/\\s+/g, " ") : "Google Sheets write failed");
+    const msg = data.error?.message || (data.raw ? "Google returned a non-JSON response: " + data.raw.slice(0, 180).replace(/\s+/g, " ") : "Google Sheets write failed");
     const err = new Error("Could not create sheet tables (HTTP " + response.status + "): " + msg + ". Confirm the service account has Editor access and that the SHEET_JSON belongs to that exact account.");
     err.httpStatus = response.status; throw err;
   }
