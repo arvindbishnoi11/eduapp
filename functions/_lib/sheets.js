@@ -71,7 +71,7 @@ async function readJson(response) {
   catch {
     // Google may return an HTML error/redirect page; do not expose its scripts.
     const contentType = response.headers.get("content-type") || "";
-    if (contentType.includes("text/html") || /^\\s*<!doctype html|^\\s*<html/i.test(raw)) {
+    if (contentType.includes("text/html") || raw.trimStart().toLowerCase().startsWith("<!doctype html") || raw.trimStart().toLowerCase().startsWith("<html")) {
       return { error: { message: "Google returned an HTML page instead of a Sheets API JSON response. Check the spreadsheet ID and API endpoint." } };
     }
     return { error: { message: "Google Sheets returned an unreadable response." } };
