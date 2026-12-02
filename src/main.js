@@ -172,7 +172,14 @@ async function onAuthChange(user, { initial = false } = {}) {
     } catch (error) {
       clearSession();
       if (!isAuthError(error)) {
-        toast.error(error.message || "Could not reach the EasyGame API.", { title: "Backend unavailable", duration: 9000 });
+        const message = String(error.message || "");
+        const sheetsMissing = /SHEET_JSON/i.test(message);
+        toast.error(
+          sheetsMissing
+            ? "Google Sheets is not connected. Add the complete SHEET_JSON service-account JSON in Cloudflare Pages → Settings → Variables and Secrets → Production, then redeploy."
+            : (message || "Could not reach the EasyGame API."),
+          { title: sheetsMissing ? "Connect Google Sheets" : "Backend unavailable", duration: 14000 }
+        );
       }
     }
   } else {
