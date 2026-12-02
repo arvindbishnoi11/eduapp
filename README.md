@@ -79,7 +79,7 @@ Recommended columns: `Test Name`, `Subject`, `Start DateTime`, `End DateTime`, `
 ### `Results` tab
 Recommended columns: `Test Name`, `Date`, `Score`, `Total Marks`, `Percentage`, `Rank`.
 - Each row appears in the results list and contributes to the dashboard summary where numeric score data is available.
-- Only add results appropriate for every student who can access this shared spreadsheet. The current Apps Script endpoint is read-only and does not filter rows by student email.
+- Include an `Email` column for every result row. The dashboard only shows rows whose Email matches the signed-in Firebase account; rows without an Email column are hidden. The Apps Script endpoint remains read-only.
 
 The onboarding flow asks for a display name, JEE/NEET, and Class 11/Class 12/Dropper. The display name is saved to Firebase Authentication; exam/class preferences are currently saved in that browser's local storage, not synced between devices. The dashboard reads the Tests and Results tabs through the Apps Script endpoint. The current app is not yet a test-taking engine and does not submit attempts or calculate server-verified results.
 
