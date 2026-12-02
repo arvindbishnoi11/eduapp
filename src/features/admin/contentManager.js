@@ -38,22 +38,19 @@ const AUDIENCES = [
 export async function renderAdminContent({ params }, resource) {
   const wrap = h("div", { class: "stack gap-16" });
 
-  let batches = [];
-  let series = [];
-  let students = [];
-  let tests = [];
-  if (["series", "lectures", "banners", "notifications", "codes"].includes(resource)) {
-    try { batches = (await api.get("/api/content/batches")).items || []; } catch { /* optional */ }
-  }
-  if (resource === "codes") {
-    try { tests = (await api.get("/api/content/tests", { limit: 200 })).items || []; } catch { /* optional */ }
-  }
-  if (resource === "lectures") {
-    try { series = (await api.get("/api/content/series")).items || []; } catch { /* optional */ }
-  }
-  if (resource === "notifications") {
-    try { students = (await api.get("/api/admin/students", { limit: 200 })).students || []; } catch { /* optional */ }
-  }
+  // Every dropdown source loads in parallel — sequential awaits made each admin
+  // page feel like it was stuck on a slow connection.
+  const needsBatches = ["series", "lectures", "banners", "notifications", "codes"].includes(resource);
+  const [batchData, testData, seriesData, studentData] = await Promise.all([
+    needsBatches ? api.get("/api/content/batches").catch(() => null) : null,
+    resource === "codes" ? api.get("/api/content/tests", { limit: 200 }).catch(() => null) : null,
+    resource === "lectures" ? api.get("/api/content/series").catch(() => null) : null,
+    resource === "notifications" ? api.get("/api/admin/students", { limit: 200 }).catch(() => null) : null
+  ]);
+  const batches = batchData?.items || [];
+  const series = seriesData?.items || [];
+  const students = studentData?.students || [];
+  const tests = testData?.items || [];
 
   const configs = {
     batches: () => ({

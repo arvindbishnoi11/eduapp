@@ -29,23 +29,40 @@ export const onRequestGet = (request, env) =>
       return true;
     };
 
-    let students = (await repo.all("Students")).filter(s => s.ID);
+    // Fetch every tab the dashboard needs in one parallel burst. Each tab is
+    // cached per isolate, so a warm dashboard costs a single round of requests
+    // instead of fourteen sequential Google Sheets round-trips.
+    const tabRows = await repo.allMany([
+      "Students", "Batches", "Series", "Lectures", "Tests", "Attempts", "WatchSessions",
+      "XpLedger", "Enrollments", "Feedback", "Banners", "Notifications", "NotificationReads"
+    ]);
+    const studentRows = tabRows.get("Students") || [];
+    const batchRows = tabRows.get("Batches") || [];
+    const seriesRows = tabRows.get("Series") || [];
+    const lectureRows = tabRows.get("Lectures") || [];
+    const testRows = tabRows.get("Tests") || [];
+    const attemptRows = tabRows.get("Attempts") || [];
+    const sessionRows = tabRows.get("WatchSessions") || [];
+    const ledgerRows = tabRows.get("XpLedger") || [];
+    const enrollmentRows = tabRows.get("Enrollments") || [];
+    const feedback = tabRows.get("Feedback") || [];
+    const banners = tabRows.get("Banners") || [];
+    const notifications = tabRows.get("Notifications") || [];
+    const notificationReads = tabRows.get("NotificationReads") || [];
+
+    let students = studentRows.filter(s => s.ID);
     if (exam) students = students.filter(s => String(s.Exam || "").toUpperCase() === exam);
     if (classLevel) students = students.filter(s => String(s.Class || "").toLowerCase() === classLevel);
     const studentIds = new Set(students.map(s => s.ID));
 
-    let batches = await repo.all("Batches");
-    let series = await repo.all("Series");
-    let lectures = await repo.all("Lectures");
-    let tests = await repo.all("Tests");
-    let attempts = await repo.all("Attempts");
-    let sessions = await repo.all("WatchSessions");
-    let ledger = await repo.all("XpLedger");
-    let enrollments = await repo.all("Enrollments");
-    const feedback = await repo.all("Feedback");
-    const banners = await repo.all("Banners");
-    const notifications = await repo.all("Notifications");
-    const notificationReads = await repo.all("NotificationReads");
+    let batches = batchRows;
+    let series = seriesRows;
+    let lectures = lectureRows;
+    let tests = testRows;
+    let attempts = attemptRows;
+    let sessions = sessionRows;
+    let ledger = ledgerRows;
+    let enrollments = enrollmentRows;
 
     if (batchId) {
       const batchStudentIds = new Set(enrollments.filter(e => e.BatchId === batchId).map(e => e.StudentUid));

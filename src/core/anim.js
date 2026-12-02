@@ -23,6 +23,40 @@ export function animateCounter(el, to, { duration = 900, format = value => Strin
   requestAnimationFrame(tick);
 }
 
+/**
+ * Animate every stat card marked `data-counter` inside a container.
+ * Called once per navigation (see core/router.js) so dashboards — including the
+ * admin overview — count up instead of appearing as static text.
+ */
+export function animateCounters(root) {
+  const nodes = root?.querySelectorAll ? root.querySelectorAll("[data-counter]") : [];
+  let index = 0;
+  for (const el of nodes) {
+    const raw = String(el.dataset.target ?? "").trim();
+    const match = /^([^0-9-]*)(-?[\d.,]+)(.*)$/.exec(raw);
+    if (!match) { el.textContent = raw; continue; }
+    const [, prefix, numberText, suffix] = match;
+    const grouped = numberText.includes(",");
+    const decimals = (numberText.split(".")[1] || "").length;
+    const target = Number(numberText.replace(/,/g, ""));
+    if (!Number.isFinite(target)) { el.textContent = raw; continue; }
+    const format = value => `${prefix}${formatPlainNumber(value, decimals, grouped)}${suffix}`;
+    el.textContent = format(0);
+    const delay = Math.min(index, 10) * 45;
+    index += 1;
+    if (reduceMotion()) { el.textContent = format(target); continue; }
+    setTimeout(() => animateCounter(el, target, { duration: 820, format }), delay);
+  }
+}
+
+function formatPlainNumber(value, decimals, grouped) {
+  const rounded = decimals ? value.toFixed(decimals) : String(Math.round(value));
+  if (!grouped) return rounded;
+  const [whole, fraction] = rounded.split(".");
+  const withCommas = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return fraction ? `${withCommas}.${fraction}` : withCommas;
+}
+
 /** Small "+5 XP" floater near a screen position. */
 export function floatXp(text, x, y) {
   if (reduceMotion()) return;

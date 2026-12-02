@@ -24,10 +24,13 @@ export const onRequestGet = (request, env) =>
     if (uid) {
       const row = await repo.find("Students", uid);
       if (!row) throw notFound("Student not found.");
-      const sessions = await repo.findBy("WatchSessions", "StudentUid", uid);
-      const attempts = await repo.findBy("Attempts", "StudentUid", uid);
-      const enrollments = await repo.findBy("Enrollments", "StudentUid", uid);
-      const feedback = await repo.findBy("Feedback", "StudentUid", uid);
+      // The detail drawer needs four collections: fetch them in parallel.
+      const [sessions, attempts, enrollments, feedback] = await Promise.all([
+        repo.findBy("WatchSessions", "StudentUid", uid),
+        repo.findBy("Attempts", "StudentUid", uid),
+        repo.findBy("Enrollments", "StudentUid", uid),
+        repo.findBy("Feedback", "StudentUid", uid)
+      ]);
       return {
         student: {
           ...studentProfile(row, { uid, email: row.Email, displayName: row.Name, role: "student", isAdmin: false, superAdmin: false, permissions: [] }),

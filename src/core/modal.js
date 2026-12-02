@@ -38,27 +38,33 @@ export function openModal({ title = "", subtitle = "", body = null, footer = nul
   const focusTarget = card.querySelector("input,select,textarea,button:not(.modal-close)") || card;
   requestAnimationFrame(() => focusTarget.focus?.());
 
+  let closed = false;
   function close() {
+    if (closed) return;
+    closed = true;
     const index = activeStack.indexOf(close);
     if (index >= 0) activeStack.splice(index, 1);
+    // Unbind here (not in a wrapper) so the stack and the Escape handler keep
+    // referring to the same function — this was why Escape never closed a dialog.
+    document.removeEventListener("keydown", onKey);
     backdrop.remove();
     if (!activeStack.length) document.body.style.overflow = "";
     previousFocus?.focus?.();
     onClose?.();
   }
-  activeStack.push(close);
 
   backdrop.addEventListener("mousedown", e => { if (e.target === backdrop && dismissible) close(); });
-  const onKey = e => { if (e.key === "Escape" && activeStack[activeStack.length - 1] === close) { e.stopPropagation(); close(); } };
-  document.addEventListener("keydown", onKey);
-  const closeAndUnbind = () => {
-    document.removeEventListener("keydown", onKey);
+  const onKey = e => {
+    if (e.key !== "Escape" || activeStack[activeStack.length - 1] !== close) return;
+    e.preventDefault();
+    e.stopPropagation();
     close();
   };
-  activeStack[activeStack.length - 1] = closeAndUnbind;
+  activeStack.push(close);
+  document.addEventListener("keydown", onKey);
 
   return {
-    close: closeAndUnbind,
+    close,
     el: card,
     body: bodyEl,
     footer: foot,

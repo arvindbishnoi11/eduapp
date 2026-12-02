@@ -23,10 +23,12 @@ export async function renderAdminYoutube() {
     subtitle: "Fetch video metadata with the YouTube Data API v3, review it, then save the ones you want as lectures. Your API key stays on the server as a Cloudflare secret."
   }));
 
-  let batches = [];
-  let series = [];
-  try { batches = (await api.get("/api/content/batches")).items || []; } catch { /* optional */ }
-  try { series = (await api.get("/api/content/series")).items || []; } catch { /* optional */ }
+  const [batchData, seriesData] = await Promise.all([
+    api.get("/api/content/batches").catch(() => null),
+    api.get("/api/content/series").catch(() => null)
+  ]);
+  const batches = batchData?.items || [];
+  const series = seriesData?.items || [];
 
   // ---- API status (from diagnostics) ----
   const statusBody = h("div", { class: "stack gap-8" }, h("p", { class: "muted small" }, "Checking YouTube API configuration…"));
