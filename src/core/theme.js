@@ -1,5 +1,6 @@
 /** Light (default) / dark theme; preserves a user-selected preference. */
-const STORAGE_KEY = "easygame-theme";
+// v2 resets stale pre-refresh dark preferences once so the redesigned light UI is visible.
+const STORAGE_KEY = "easygame-theme-v2";
 
 export function currentTheme() {
   try {
