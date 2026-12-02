@@ -1,4 +1,4 @@
-/** Dark (default) / light theme with system preference fallback. */
+/** Light (default) / dark theme; preserves a user-selected preference. */
 const STORAGE_KEY = "easygame-theme";
 
 export function currentTheme() {
@@ -6,7 +6,7 @@ export function currentTheme() {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored === "light" || stored === "dark") return stored;
   } catch { /* ignore */ }
-  return "dark";
+  return "light";
 }
 
 export function applyTheme(theme) {

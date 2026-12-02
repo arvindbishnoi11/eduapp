@@ -12,7 +12,7 @@ export const onRequestGet = (context) => withApi(context, { methods: ["GET"] }, 
   if (!row) throw notFound("Record not found.");
   assertCanReadOne(c.params.resource, row, c.principal);
   const access = await buildAccess(c.repo, c.principal);
-  assertVisibleToStudent(c.params.resource, row, access);
+  await assertVisibleToStudent(c.params.resource, row, access, c.repo);
   // A student sees their own per-question review only once the result is released;
   // admins with results permission always see it.
   if (c.params.resource === "attempts") {
@@ -56,7 +56,7 @@ function assertCanReadOne(resource, row, principal) {
  * archived content, secret batches without enrolment and code-locked tests
  * without a redemption are "not found", never "forbidden" (no existence leak).
  */
-function assertVisibleToStudent(resource, row, access) {
+async function assertVisibleToStudent(resource, row, access, repo) {
   if (access.isAdmin) return;
   const status = String(row.Status || "").toLowerCase();
   switch (resource) {
@@ -64,9 +64,20 @@ function assertVisibleToStudent(resource, row, access) {
       if (!studentCanSeeBatch(row, access)) throw notFound("Record not found.");
       return;
     case "series":
-    case "lectures":
+    case "lectures": {
       if (status !== "published") throw notFound("Record not found.");
+      const series = resource === "series" ? row : (row.SeriesId ? await repo.find("Series", row.SeriesId) : null);
+      const batchId = row.BatchId || series?.BatchId || "";
+      if (batchId) {
+        const batch = await repo.find("Batches", batchId);
+        if (!studentCanSeeBatch(batch, access)) throw notFound("Record not found.");
+      }
+      const exam = String(series?.Exam || row.Exam || "").toLowerCase();
+      const klass = String(series?.Class || row.Class || "").toLowerCase();
+      if (exam && access.profile.exam && !exam.includes(String(access.profile.exam).toLowerCase())) throw notFound("Record not found.");
+      if (klass && access.profile.level && klass !== String(access.profile.level).toLowerCase()) throw notFound("Record not found.");
       return;
+    }
     case "tests":
       if (status !== "published" || (row["Access Code"] && !access.redeemedTest(row.ID))) throw notFound("Record not found.");
       return;

@@ -22,12 +22,14 @@ export async function renderHome() {
     failure = error.message;
   }
 
+  // Initialise flags before using them to render the hero. Reading a const
+  // declared later in this function triggers a temporal-dead-zone ReferenceError.
+  const flags = data?.featureFlags || {};
+  const homepage = data?.homepage;
   const el = h("div", null);
   el.appendChild(hero(flags.banners === false ? [] : (data?.banners || [])));
   el.appendChild(tracks());
 
-  const flags = data?.featureFlags || {};
-  const homepage = data?.homepage;
   // A section is hidden when the Super Admin switched it off on the Homepage tab
   // or when the related feature flag is off (banners / enrolment).
   const FLAG_FOR_SECTION = { banners: "banners", featured_batches: "enrollment" };

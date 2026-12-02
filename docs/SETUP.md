@@ -36,13 +36,17 @@ Pages picks up `functions/` automatically. `_redirects` provides the SPA fallbac
 
 Recommended (not required): add a Cloudflare **rate-limiting rule** for `/api/*` (the in-Function limiter is per-isolate only; see `docs/FEATURES.md` → Known limitations).
 
-## 4. YouTube Data API v3 (optional — needed for Admin → YouTube Import)
+## 4. YouTube video playback and optional bulk import
+
+**Normal course creation and lecture playback do not need a YouTube Data API key.** Admins paste a YouTube watch, Shorts, embed or youtu.be URL into a lecture; the app extracts its video ID and plays it in the embedded YouTube IFrame player. The IFrame player does not require `YOUTUBE_API_KEY`.
+
+The key below is only for the optional bulk-import tool that fetches playlist/channel metadata.
 
 1. Google Cloud Console → APIs & Services → enable **YouTube Data API v3**.
 2. Create an **API key** (restrict it to the YouTube Data API v3; optionally restrict by Cloudflare IP ranges is not possible — keep the key server-side only).
 3. Pages → Settings → Variables and Secrets → add `YOUTUBE_API_KEY` (encrypted) → redeploy.
 
-Without the key the import page reports "not configured" with these steps; manual lecture creation keeps working. Quota: 1 unit per `videos` request (up to 50 videos), 1 unit per playlist page; the default daily quota is 10 000 units. Quota exhaustion is reported honestly and imports resume after the reset (midnight Pacific).
+Without the key, optional bulk import is unavailable; manual lecture creation and embedded playback continue to work. Quota: 1 unit per `videos` request (up to 50 videos), 1 unit per playlist page; the default daily quota is 10 000 units. Quota exhaustion is reported honestly and imports resume after the reset (midnight Pacific).
 
 ## 5. Super Admin provisioning (automatic, server-side)
 
@@ -56,7 +60,7 @@ To change the Super Admin e-mail, set the `SUPER_ADMIN_EMAIL` variable (takes ef
 
 ## 6. Verify
 
-1. `GET https://<domain>/api/health` → `configuration.sheetsSecretConfigured: true`, `youtubeApiConfigured` as applicable.
+1. `GET https://<domain>/api/health` → `configuration.sheetsSecretConfigured: true`, `youtubeApiConfigured` only if you use optional bulk import.
 2. Sign in as the Super Admin → **Admin → System Diagnostics**: Google Sheets check (latency, spreadsheet title, missing tabs = []), schema check, YouTube check. Nothing is faked: an unconfigured integration shows "Failed"/"Not configured" with setup hints.
 3. **Admin → Administrators → Add administrator** to create staff accounts (see next section).
 
