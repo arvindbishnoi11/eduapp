@@ -99,14 +99,85 @@ onAuthStateChanged(auth, user => {
   }
 });
 
+// Paste the deployed Apps Script Web App URL here after deployment.
+const SHEETS_API_URL = "PASTE_APPS_SCRIPT_WEB_APP_URL_HERE";
+
+function callSheetsApi(params, idToken) {
+  return new Promise((resolve, reject) => {
+    if (SHEETS_API_URL.includes("PASTE_")) {
+      reject(new Error("Google Sheets connection is not configured yet. Follow the setup steps in README."));
+      return;
+    }
+    const callbackName = "__easyGameCallback" + Date.now() + Math.floor(Math.random() * 10000);
+    const query = new URLSearchParams({ ...params, idToken, callback: callbackName });
+    const script = document.createElement("script");
+    const cleanup = () => {
+      delete window[callbackName];
+      script.remove();
+    };
+    const timer = setTimeout(() => { cleanup(); reject(new Error("Sheets request timed out.")); }, 15000);
+    window[callbackName] = data => {
+      clearTimeout(timer);
+      cleanup();
+      if (!data.ok) reject(new Error(data.error || "Unable to load study content."));
+      else resolve(data);
+    };
+    script.onerror = () => {
+      clearTimeout(timer);
+      cleanup();
+      reject(new Error("Could not connect to Google Sheets. Check the Apps Script deployment URL."));
+    };
+    script.src = SHEETS_API_URL + (SHEETS_API_URL.includes("?") ? "&" : "?") + query.toString();
+    document.head.appendChild(script);
+  });
+}
+
+function renderStudyData(track, data) {
+  let section = document.querySelector("#learning-content");
+  if (!section) {
+    section = document.createElement("section");
+    section.id = "learning-content";
+    section.className = "learning-content";
+    document.querySelector("#courses").appendChild(section);
+  }
+  const rows = data.values || [];
+  if (!rows.length) {
+    section.innerHTML = '<div class="learning-head"><div><span class="eyebrow">YOUR STUDY MATERIAL</span><h2>' + escapeHtml(track) + '</h2></div></div><p class="sheet-empty">This tab is empty. Add your lessons or questions to the Google Sheet.</p>';
+  } else {
+    const headers = rows[0] || [];
+    const body = rows.slice(1);
+    section.innerHTML = '<div class="learning-head"><div><span class="eyebrow">YOUR STUDY MATERIAL</span><h2>' + escapeHtml(track) + '</h2><p>' + body.length + ' records loaded from Google Sheets</p></div></div><div class="sheet-table-wrap"><table class="sheet-table"><thead><tr>' + headers.map(h => '<th>' + escapeHtml(h) + '</th>').join("") + '</tr></thead><tbody>' + body.map(row => '<tr>' + headers.map((_, i) => '<td>' + escapeHtml(row[i] ?? "") + '</td>').join("") + '</tr>').join("") + '</tbody></table></div>';
+  }
+  section.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+}
+
 document.querySelectorAll("[data-track]").forEach(card => {
-  card.addEventListener("click", () => {
+  card.addEventListener("click", async () => {
     const track = card.dataset.track;
-    if (!auth.currentUser) {
+    const user = auth.currentUser;
+    if (!user) {
       showToast("Sign in to open your " + track + " study space.");
       openModal("login");
       return;
     }
-    showToast(track + " course content will appear here once your Sheets tabs are connected.");
+    card.disabled = true;
+    try {
+      const token = await user.getIdToken();
+      const tabs = await callSheetsApi({ action: "tabs" }, token);
+      const normal = value => String(value).toLowerCase().replace(/[^a-z0-9]/g, "");
+      const aliases = track === "Class 11" ? ["class11", "11th", "xi"] :
+        track === "Class 12" ? ["class12", "12th", "xii"] : [normal(track)];
+      const tab = tabs.tabs.find(name => aliases.some(alias => normal(name).includes(alias)));
+      if (!tab) throw new Error("No matching sheet tab found for " + track + ". Available tabs: " + tabs.tabs.join(", "));
+      const data = await callSheetsApi({ tab }, token);
+      renderStudyData(track, data);
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      card.disabled = false;
+    }
   });
 });
