@@ -26,6 +26,29 @@ function buildUrl(path, query) {
 }
 
 async function request(path, { method = "GET", body, query, signal } = {}) {
+  const url = buildUrl(path, query);
+  const cacheKey = method === "GET" ? url : "";
+  if (cacheKey) {
+    const cached = getCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return cached.data;
+    const active = inflight.get(cacheKey);
+    if (active) return active;
+  }
+  const operation = performRequest(path, { method, body, query, signal });
+  if (cacheKey) {
+    inflight.set(cacheKey, operation);
+    try {
+      const data = await operation;
+      getCache.set(cacheKey, { data, expiresAt: Date.now() + GET_CACHE_TTL_MS });
+      return data;
+    } finally {
+      if (inflight.get(cacheKey) === operation) inflight.delete(cacheKey);
+    }
+  }
+  return operation;
+}
+
+async function performRequest(path, { method = "GET", body, query, signal } = {}) {
   const token = await idToken();
   const headers = { accept: "application/json" };
   if (token) headers.authorization = `Bearer ${token}`;
@@ -62,9 +85,9 @@ async function request(path, { method = "GET", body, query, signal } = {}) {
 
 export const api = {
   get: (path, query, options) => request(path, { ...options, method: "GET", query }),
-  post: (path, body, options) => request(path, { ...options, method: "POST", body }),
-  put: (path, body, options) => request(path, { ...options, method: "PUT", body }),
-  del: (path, query, options) => request(path, { ...options, method: "DELETE", query }),
+  post: (path, body, options) => { getCache.clear(); return request(path, { ...options, method: "POST", body }); },
+  put: (path, body, options) => { getCache.clear(); return request(path, { ...options, method: "PUT", body }); },
+  del: (path, query, options) => { getCache.clear(); return request(path, { ...options, method: "DELETE", query }); },
 
   /** GET with an in-flight de-duplication guard for list endpoints. */
   async cached(key, path, query) {
@@ -77,6 +100,8 @@ export const api = {
 };
 
 const inflight = new Map();
+const getCache = new Map();
+const GET_CACHE_TTL_MS = 4000;
 
 export function isAuthError(error) {
   return error?.code === "AUTH_REQUIRED" || error?.status === 401;
