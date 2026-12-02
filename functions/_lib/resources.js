@@ -119,10 +119,12 @@ export async function buildAccess(repo, principal) {
   const enrolledIds = new Set(enrollments.map(e => e.BatchId).filter(Boolean));
   const redemptions = principal.uid ? await repo.findBy("CodeRedemptions", "StudentUid", principal.uid) : [];
   const redeemedTestIds = new Set();
-  for (const r of redemptions) {
-    if (!r.CodeId) continue;
-    const code = await repo.find("AccessCodes", r.CodeId);
-    if (code?.TestId) redeemedTestIds.add(code.TestId);
+  if (redemptions.length) {
+    const codeIds = new Set(redemptions.map(r => r.CodeId).filter(Boolean));
+    const codes = await repo.all("AccessCodes");
+    for (const code of codes) {
+      if (codeIds.has(code.ID) && code.TestId) redeemedTestIds.add(code.TestId);
+    }
   }
   const sessions = principal.uid ? await repo.findBy("WatchSessions", "StudentUid", principal.uid) : [];
   const sessionByLecture = new Map(sessions.map(s => [s.LectureId, s]));
