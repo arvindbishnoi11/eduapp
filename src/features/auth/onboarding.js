@@ -48,7 +48,7 @@ export function renderOnboarding({ query = {} } = {}) {
 
   const card = h("div", { class: "onboarding-card card", style: "max-width:620px;margin:0 auto" },
     h("div", { class: "row between gap-12 mb-16" },
-      h("a", { class: "brand", href: "/" }, h("span", { class: "brand-mark", text: "E" }), h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))),
+      h("a", { class: "brand", href: "/" }, h("img", { class: "brand-logo-icon", src: "/favicon.svg?v=3", alt: "", width: "34", height: "34" }), h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))),
       stepLabel
     ),
     stepper,
