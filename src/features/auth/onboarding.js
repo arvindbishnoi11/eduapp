@@ -8,7 +8,7 @@ import { h, clear } from "../../core/dom.js";
 import { icon } from "../../core/icons.js";
 import { api } from "../../core/api.js";
 import { auth, setDisplayName } from "../../core/auth.js";
-import { loadSession, profile as getProfile, patchProfile } from "../../core/store.js";
+import { profile as getProfile, patchProfile } from "../../core/store.js";
 import { navigate } from "../../core/router.js";
 import { toast } from "../../core/toast.js";
 import { EXAMS, CLASS_LEVELS, LANGUAGES, GOAL_PRESETS } from "../../config.js";
@@ -240,16 +240,16 @@ export function renderOnboarding({ query = {} } = {}) {
     next.textContent = "Saving…";
     try {
       if (draft.name) await setDisplayName(draft.name);
-      await api.put("/api/profile", {
+      const saved = await api.put("/api/profile", {
         ...(draft.name ? { name: draft.name } : {}),
-        exam: draft.exam,
-        level: draft.level,
+        ...(draft.exam ? { exam: draft.exam } : {}),
+        ...(draft.level ? { level: draft.level } : {}),
         targetYear: draft.targetYear || undefined,
         language: draft.language,
         goals: draft.goals,
         dailyGoalMinutes: draft.dailyGoalMinutes
       });
-      await loadSession();
+      if (saved?.profile) patchProfile(saved.profile);
       if (step === 3) toast.success("Profile saved. Your dashboard is personalised.", { title: "Welcome to EasyGame" });
     } catch (err) {
       error.textContent = err.message || "Could not save your profile.";
@@ -271,8 +271,8 @@ export function renderOnboarding({ query = {} } = {}) {
       // completed its save while the session snapshot was still stale.
       const saved = await api.put("/api/profile", {
         ...(draft.name ? { name: draft.name } : {}),
-        exam: draft.exam,
-        level: draft.level,
+        ...(draft.exam ? { exam: draft.exam } : {}),
+        ...(draft.level ? { level: draft.level } : {}),
         targetYear: draft.targetYear || undefined,
         language: draft.language,
         goals: draft.goals,
