@@ -22,12 +22,12 @@ export async function renderHome() {
     failure = error.message;
   }
 
+  // Read feature flags before the first render use to avoid a temporal-dead-zone crash.
+  const flags = data?.featureFlags || {};
+  const homepage = data?.homepage;
   const el = h("div", null);
   el.appendChild(hero(flags.banners === false ? [] : (data?.banners || [])));
   el.appendChild(tracks());
-
-  const flags = data?.featureFlags || {};
-  const homepage = data?.homepage;
   // A section is hidden when the Super Admin switched it off on the Homepage tab
   // or when the related feature flag is off (banners / enrolment).
   const FLAG_FOR_SECTION = { banners: "banners", featured_batches: "enrollment" };
