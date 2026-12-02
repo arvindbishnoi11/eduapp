@@ -78,7 +78,8 @@ export async function withApi(first, second, third, fourth) {
       if (adminRecord && String(adminRecord.Status).toLowerCase() === "suspended" && !principal.superAdmin) {
         throw forbidden("Your admin account is suspended. Contact the Super Admin.", "ADMIN_SUSPENDED");
       }
-      await ensureStudentRecord(repo, principal);
+      // Student row provisioning belongs to /api/session and /api/profile only.
+      // Doing a Students lookup on every content request adds needless Sheets I/O.
 
       if (options.permission) {
         const check = requirePermission(principal, options.permission);
