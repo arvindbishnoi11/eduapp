@@ -1,5 +1,5 @@
-import { withApi, studentProfile, studentStats, audit } from "../_lib/context.js";
-import { badRequest, notFound } from "../_lib/http.js";
+import { withApi, studentProfile, studentStats, ensureStudentRecord, audit } from "../_lib/context.js";
+import { badRequest } from "../_lib/http.js";
 import {
   requireText, optionalText, cleanText, cleanMultiline, oneOf, toNumber
 } from "../_lib/validate.js";
@@ -17,8 +17,11 @@ const METHODS = ["GET", "PUT", "POST"];
 
 export const onRequest = (request, env) => withApi(request, env, { methods: METHODS, limit: { limit: 60, window: 60_000 } }, async (ctx) => {
   const { method, principal, repo, body } = ctx;
-  const existing = await repo.findOneBy("Students", "ID", principal.uid);
-  if (!existing) throw notFound("Student profile not found.");
+  // withApi normally provisions the row before the handler runs. Retry here as
+  // a defensive fallback so onboarding never fails on a first-login read race.
+  let existing = await repo.findOneBy("Students", "ID", principal.uid);
+  if (!existing) existing = await ensureStudentRecord(repo, principal);
+  if (!existing) throw new Error("Could not initialize your student profile. Please retry once; if this continues, check the Students tab and service-account write access.");
 
   if (method === "GET") {
     return { profile: studentProfile(existing, principal), stats: studentStats(existing) };
