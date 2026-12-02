@@ -7,7 +7,7 @@ const app=initializeApp(firebaseConfig),auth=getAuth(app);isSupported().then(ok=
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const modal=$("#auth-modal"),form=$("#auth-form"),message=$("#auth-message"),submit=$(".auth-submit"),toast=$("#toast");
 let mode="login",currentUser=null,profile=null,tests=[],results=[],studyTabs=[],toastTimer,activeFilter="all",onboardStep=0,draft={name:"",exam:"",level:""};
-const SHEETS_API_URL="PASTE_APPS_SCRIPT_WEB_APP_URL_HERE";
+const SHEETS_API_URL="/api/sheets";
 function showToast(t){toast.textContent=t;toast.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove("show"),3400)}
 function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function profileKey(uid){return "easygame-profile-"+uid}
@@ -36,7 +36,7 @@ function showHome(){currentUser=null;$("#dashboard").classList.add("hidden");$("
 $$(".nav-item[data-view]").forEach(b=>b.addEventListener("click",()=>setDashboardView(b.dataset.view)));
 $$("[data-go]").forEach(b=>b.addEventListener("click",()=>setDashboardView(b.dataset.go)));
 $("#signout").addEventListener("click",()=>signOut(auth));$("#edit-profile").addEventListener("click",()=>showOnboarding());
-function callSheetsApi(params,token){return new Promise((resolve,reject)=>{if(SHEETS_API_URL.includes("PASTE_")){reject(new Error("Google Sheets API URL is not connected in src/main.js."));return}const cb="__egcb"+Date.now()+Math.floor(Math.random()*9999),q=new URLSearchParams({...params,idToken:token,callback:cb}),s=document.createElement("script"),cleanup=()=>{delete window[cb];s.remove()},timer=setTimeout(()=>{cleanup();reject(new Error("Google Sheets request timed out."))},15000);window[cb]=data=>{clearTimeout(timer);cleanup();data.ok?resolve(data):reject(new Error(data.error||"Unable to load data"))};s.onerror=()=>{clearTimeout(timer);cleanup();reject(new Error("Could not connect to Google Sheets."))};s.src=SHEETS_API_URL+(SHEETS_API_URL.includes("?")?"&":"?")+q.toString();document.head.appendChild(s)})}
+async function callSheetsApi(params,token){const q=new URLSearchParams(params);const response=await fetch("/api/sheets?"+q.toString(),{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store"});let data;try{data=await response.json()}catch{throw new Error("Sheets API returned an invalid response. Please retry after deployment.")}if(!response.ok||!data.ok)throw new Error(data.error||"Unable to load Google Sheets data.");return data}
 const norm=s=>String(s??"").toLowerCase().replace(/[^a-z0-9]/g,"");
 function col(row,keys){const headers=row.__headers||[];for(const k of keys){const i=headers.findIndex(h=>norm(h)===norm(k));if(i>=0)return row.values[i]??""}return ""}
 function parseRows(data){const values=data?.values||[];if(values.length<2)return[];const headers=values[0].map(v=>String(v).trim());return values.slice(1).filter(r=>r.some(x=>String(x??"").trim())).map(r=>({values:r,__headers:headers}))}
