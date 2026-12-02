@@ -173,12 +173,12 @@ async function onAuthChange(user, { initial = false } = {}) {
       clearSession();
       if (!isAuthError(error)) {
         const message = String(error.message || "");
-        const sheetsMissing = /SHEET_JSON/i.test(message);
+        const sheetsMissing = error.code === "SHEETS_NOT_CONFIGURED" || /SHEET_JSON/i.test(message);
         toast.error(
           sheetsMissing
-            ? "Google Sheets is not connected. Add the complete SHEET_JSON service-account JSON in Cloudflare Pages → Settings → Variables and Secrets → Production, then redeploy."
+            ? "Add the complete Google service-account JSON as SHEET_JSON in Cloudflare Pages → Settings → Variables and Secrets → Production, then redeploy."
             : (message || "Could not reach the EasyGame API."),
-          { title: sheetsMissing ? "Connect Google Sheets" : "Backend unavailable", duration: 14000 }
+          { title: sheetsMissing ? "Google Sheets setup required" : "Backend unavailable", duration: 16000 }
         );
       }
     }
