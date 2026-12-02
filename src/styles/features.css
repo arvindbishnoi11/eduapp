@@ -290,3 +290,6 @@
   .hero-welcome { border-radius: 16px; padding: 18px; }
   .content-card { border-radius: 15px; }
 }
+
+/* EasyGame official full logo in the marketing hero */
+.hero-brand-logo { display:block; width:min(100%, 250px); height:auto; margin:10px auto 18px; object-fit:contain; border-radius:18px; filter:drop-shadow(0 12px 24px rgba(20,70,110,.12)); }
