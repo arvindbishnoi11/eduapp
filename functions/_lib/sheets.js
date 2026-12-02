@@ -68,7 +68,14 @@ export async function googleAccessToken(serviceAccountJson) {
 async function readJson(response) {
   const raw = await response.text();
   try { return raw ? JSON.parse(raw) : {}; }
-  catch { return { raw: raw.slice(0, 500) }; }
+  catch {
+    // Google may return an HTML error/redirect page; do not expose its scripts.
+    const contentType = response.headers.get("content-type") || "";
+    if (contentType.includes("text/html") || /^\\s*<!doctype html|^\\s*<html/i.test(raw)) {
+      return { error: { message: "Google returned an HTML page instead of a Sheets API JSON response. Check the spreadsheet ID and API endpoint." } };
+    }
+    return { error: { message: "Google Sheets returned an unreadable response." } };
+  }
 }
 
 function hintFor(status) {
@@ -80,7 +87,11 @@ function hintFor(status) {
 }
 
 async function request(token, sheetId, path, { method = "GET", body } = {}) {
-  const url = `${API_BASE}${encodeURIComponent(sheetId)}${path.startsWith("?") || path.startsWith(":") ? "" : "/"}${path}`;
+  // Preserve an existing leading slash; otherwise /values paths become //values.
+  const suffix = path.startsWith("?") || path.startsWith(":")
+    ? path
+    : (path.startsWith("/") ? path : "/" + path);
+  const url = API_BASE + encodeURIComponent(sheetId) + suffix;
   const response = await fetch(url, {
     method,
     headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
