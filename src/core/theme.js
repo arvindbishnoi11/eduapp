@@ -1,0 +1,32 @@
+/** Dark (default) / light theme with system preference fallback. */
+const STORAGE_KEY = "easygame-theme";
+
+export function currentTheme() {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored === "light" || stored === "dark") return stored;
+  } catch { /* ignore */ }
+  return "dark";
+}
+
+export function applyTheme(theme) {
+  const next = theme === "light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", next === "light" ? "#f6f7fc" : "#0a0d18");
+  return next;
+}
+
+export function setTheme(theme) {
+  const next = applyTheme(theme);
+  try { localStorage.setItem(STORAGE_KEY, next); } catch { /* ignore */ }
+  return next;
+}
+
+export function toggleTheme() {
+  return setTheme(currentTheme() === "dark" ? "light" : "dark");
+}
+
+export function initTheme() {
+  applyTheme(currentTheme());
+}

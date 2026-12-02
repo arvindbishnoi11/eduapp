@@ -1,0 +1,127 @@
+/** Modal + drawer overlays with focus management and Escape handling. */
+import { h, clear } from "./dom.js";
+import { icon } from "./icons.js";
+
+const root = () => document.getElementById("modal-root");
+
+let activeStack = [];
+
+export function closeModal() {
+  const top = activeStack.pop();
+  if (top) top();
+}
+
+export function closeAllModals() {
+  while (activeStack.length) closeModal();
+}
+
+/**
+ * @param {object} options { title, subtitle, body, footer, size, onClose, dismissible }
+ * @returns {{ close, el, body, setBody }}
+ */
+export function openModal({ title = "", subtitle = "", body = null, footer = null, size = "", onClose = null, dismissible = true } = {}) {
+  const card = h("div", { class: `modal-card ${size}`, role: "dialog", "aria-modal": "true", "aria-label": title || "Dialog" });
+  const bodyEl = h("div", { class: "modal-body" });
+  const head = h("div", { class: "modal-head" },
+    h("div", { class: "grow" }, h("h2", { text: title }), subtitle ? h("p", { class: "muted small", text: subtitle }) : null),
+    dismissible ? h("button", { class: "modal-close", type: "button", "aria-label": "Close", onclick: () => close() }, icon("x")) : null
+  );
+  const foot = h("div", { class: "modal-foot" });
+  if (footer) foot.appendChild(typeof footer === "function" ? footer(close) : footer);
+  card.append(head, bodyEl, foot);
+  const backdrop = h("div", { class: "modal-backdrop" }, card);
+  if (body) bodyEl.appendChild(typeof body === "function" ? body(close) : body);
+
+  const previousFocus = document.activeElement;
+  document.body.style.overflow = "hidden";
+  root().appendChild(backdrop);
+  const focusTarget = card.querySelector("input,select,textarea,button:not(.modal-close)") || card;
+  requestAnimationFrame(() => focusTarget.focus?.());
+
+  function close() {
+    const index = activeStack.indexOf(close);
+    if (index >= 0) activeStack.splice(index, 1);
+    backdrop.remove();
+    if (!activeStack.length) document.body.style.overflow = "";
+    previousFocus?.focus?.();
+    onClose?.();
+  }
+  activeStack.push(close);
+
+  backdrop.addEventListener("mousedown", e => { if (e.target === backdrop && dismissible) close(); });
+  const onKey = e => { if (e.key === "Escape" && activeStack[activeStack.length - 1] === close) { e.stopPropagation(); close(); } };
+  document.addEventListener("keydown", onKey);
+  const closeAndUnbind = () => {
+    document.removeEventListener("keydown", onKey);
+    close();
+  };
+  activeStack[activeStack.length - 1] = closeAndUnbind;
+
+  return {
+    close: closeAndUnbind,
+    el: card,
+    body: bodyEl,
+    footer: foot,
+    setBody(node) { clear(bodyEl); if (node) bodyEl.appendChild(node); },
+    setFooter(node) { clear(foot); if (node) foot.appendChild(node); }
+  };
+}
+
+export function openDrawer(options = {}) {
+  const modal = openModal({ ...options });
+  const backdrop = modal.el.parentElement;
+  backdrop.classList.add("drawer-backdrop");
+  modal.el.classList.add("drawer-card");
+  return modal;
+}
+
+/** Promise-based confirm dialog. Resolves true when confirmed. */
+export function confirmDialog({ title = "Are you sure?", message = "", confirmText = "Confirm", cancelText = "Cancel", danger = false } = {}) {
+  return new Promise(resolve => {
+    let settled = false;
+    const modal = openModal({
+      title,
+      size: "narrow",
+      body: h("p", { class: "muted", text: message }),
+      footer: close => [
+        h("button", { class: "btn btn-ghost", type: "button", onclick: () => { settled = true; close(); resolve(false); } }, cancelText),
+        h("button", { class: `btn ${danger ? "btn-danger" : "btn-primary"}`, type: "button", onclick: () => { settled = true; close(); resolve(true); } }, confirmText)
+      ],
+      onClose: () => { if (!settled) resolve(false); }
+    });
+    void modal;
+  });
+}
+
+/** Promise-based prompt dialog for a single text value. */
+export function promptDialog({ title = "Enter a value", label = "Value", value = "", placeholder = "", type = "text", confirmText = "Save", validate = null } = {}) {
+  return new Promise(resolve => {
+    let settled = false;
+    const input = h("input", { class: "input", type, value, placeholder, id: "prompt-input" });
+    const error = h("p", { class: "field-error", "aria-live": "polite" });
+    const submit = () => {
+      const next = input.value.trim();
+      const problem = validate ? validate(next) : null;
+      if (problem) { error.textContent = problem; input.focus(); return; }
+      settled = true;
+      modal.close();
+      resolve(next);
+    };
+    const modal = openModal({
+      title,
+      size: "narrow",
+      body: h("div", { class: "stack gap-8" },
+        h("label", { class: "field-label", for: "prompt-input", text: label }),
+        input,
+        error
+      ),
+      footer: close => [
+        h("button", { class: "btn btn-ghost", type: "button", onclick: () => { settled = true; close(); resolve(null); } }, "Cancel"),
+        h("button", { class: "btn btn-primary", type: "button", onclick: submit }, confirmText)
+      ],
+      onClose: () => { if (!settled) resolve(null); }
+    });
+    input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
+    requestAnimationFrame(() => { input.focus(); input.select(); });
+  });
+}
