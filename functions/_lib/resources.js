@@ -402,9 +402,9 @@ function parseSeries(body, existing, ctx, { partial = false } = {}) {
     Description: cleanMultiline(body.description, { max: 4000, fallback: existing?.Description || "" }),
     Thumbnail: safeUrl(body.thumbnail, "Thumbnail"),
     Banner: safeUrl(body.banner, "Banner"),
-    Teacher: optionalText(body.teacher, "Teacher", { max: 80, fallback: existing?.Teacher || "" }),
-    Subject: optionalText(body.subject, "Subject", { max: 80, fallback: existing?.Subject || "" }),
-    Chapter: optionalText(body.chapter, "Chapter", { max: 120, fallback: existing?.Chapter || "" }),
+    Teacher: optionalText(body.teacher, "Teacher", { max: 80, fallback: linkedSeries?.Teacher || existing?.Teacher || "" }),
+    Subject: optionalText(body.subject, "Subject", { max: 80, fallback: linkedSeries?.Subject || existing?.Subject || "" }),
+    Chapter: optionalText(body.chapter, "Chapter", { max: 120, fallback: linkedSeries?.Chapter || existing?.Chapter || "" }),
     Topic: optionalText(body.topic, "Topic", { max: 160, fallback: existing?.Topic || "" }),
     Exam: optionalText(body.exam, "Exam", { max: 20, fallback: existing?.Exam || "" }),
     Class: optionalText(body.classLevel ?? body.class, "Class", { max: 20, fallback: existing?.Class || "" }),
@@ -414,16 +414,18 @@ function parseSeries(body, existing, ctx, { partial = false } = {}) {
   };
 }
 
-function parseLecture(body, existing, ctx, { partial = false } = {}) {
+async function parseLecture(body, existing, ctx, { partial = false } = {}) {
   const req = (value, field, opts) => partial && (value === undefined) ? existing?.[field] : requireText(value, field, opts);
   const url = cleanText(body.url ?? body.youtubeUrl, { max: 500, fallback: existing?.URL || "" });
   const youtubeId = youtubeIdFromUrl(url) || cleanText(body.youtubeId, { max: 20, fallback: existing?.YouTubeId || "" });
   if (!partial && !youtubeId) throw badRequest("A valid YouTube video URL is required.", "VALIDATION");
   const status = oneOf(body.status, PUBLISH_STATES, "Status", { fallback: existing?.Status || "draft" });
+  const seriesId = optionalText(body.seriesId, "Series", { max: 64, fallback: existing?.SeriesId || "" }) || "";
+  const linkedSeries = seriesId ? await ctx.repo.find("Series", seriesId) : null;
   return {
     Title: req(body.title, "Title", { min: 2, max: 200 }),
-    SeriesId: optionalText(body.seriesId, "Series", { max: 64, fallback: existing?.SeriesId || "" }) || "",
-    BatchId: optionalText(body.batchId, "Batch", { max: 64, fallback: existing?.BatchId || "" }) || "",
+    SeriesId: seriesId,
+    BatchId: optionalText(body.batchId, "Batch", { max: 64, fallback: linkedSeries?.BatchId || existing?.BatchId || "" }) || "",
     YouTubeId: youtubeId,
     URL: url || (youtubeId ? `https://www.youtube.com/watch?v=${youtubeId}` : ""),
     Description: cleanMultiline(body.description, { max: 8000, fallback: existing?.Description || "" }),
