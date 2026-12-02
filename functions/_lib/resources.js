@@ -163,7 +163,7 @@ function scopeToProfile(row, access, examField = "Exam", classField = "Class") {
 export async function handleList(ctx, resource) {
   const { repo, principal, query } = ctx;
   const def = RESOURCES[resource];
-  const access = await buildAccess(repo, principal);
+  const access = ctx.access || await buildAccess(repo, principal);
   const adminView = access.isAdmin && can(principal, def.permissions.view || def.permissions.create);
 
   if (adminView && resource !== "feedback") {
