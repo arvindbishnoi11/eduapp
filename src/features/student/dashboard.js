@@ -73,14 +73,32 @@ export async function renderDashboard() {
   ));
 
   // ---- data loading (parallel) ----
-  const [batchesRes, lecturesRes, testsRes, attemptsRes, notificationsRes, seriesRes] = await Promise.allSettled([
-    api.get("/api/content/batches"),
-    api.get("/api/content/lectures", { continue: 1, limit: 4 }),
-    api.get("/api/content/tests"),
-    api.get("/api/content/attempts"),
-    api.get("/api/content/notifications"),
-    api.get("/api/content/series")
-  ]);
+  let dashboardData = {};
+  try {
+    dashboardData = await api.get("/api/dashboard");
+  } catch (error) {
+    console.error("Dashboard data request failed:", error);
+    dashboardData = {
+      batches: { ok: false, error: error.message },
+      lectures: { ok: false, error: error.message },
+      tests: { ok: false, error: error.message },
+      attempts: { ok: false, error: error.message },
+      notifications: { ok: false, error: error.message },
+      series: { ok: false, error: error.message }
+    };
+  }
+  const sectionResult = key => {
+    const section = dashboardData[key];
+    return section?.ok
+      ? { status: "fulfilled", value: section.data }
+      : { status: "rejected", reason: new Error(section?.error || "This section could not be loaded.") };
+  };
+  const batchesRes = sectionResult("batches");
+  const lecturesRes = sectionResult("lectures");
+  const testsRes = sectionResult("tests");
+  const attemptsRes = sectionResult("attempts");
+  const notificationsRes = sectionResult("notifications");
+  const seriesRes = sectionResult("series");
 
   const summary = attemptsRes.status === "fulfilled" ? attemptsRes.value?.summary : null;
   setStat(statsRow, "stat-tests", summary?.attempted ?? 0);
