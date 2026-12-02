@@ -230,8 +230,10 @@ export function renderOnboarding({ query = {} } = {}) {
     }
     // Keep all selections in this in-memory draft. Do not write partial
     // profile records on each step; the final confirmation saves everything once.
+    busy.value = true;
     step++;
     render();
+    busy.value = false;
   }
 
 
