@@ -250,7 +250,7 @@ export function renderOnboarding({ query = {} } = {}) {
         dailyGoalMinutes: draft.dailyGoalMinutes
       });
       await loadSession();
-      toast.success("Profile saved. Your dashboard is personalised.", { title: "Welcome to EasyGame" });
+      if (step === 3) toast.success("Profile saved. Your dashboard is personalised.", { title: "Welcome to EasyGame" });
     } catch (err) {
       error.textContent = err.message || "Could not save your profile.";
     } finally {
