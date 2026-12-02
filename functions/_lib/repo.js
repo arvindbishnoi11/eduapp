@@ -53,11 +53,12 @@ export class Repo {
     const meta = await this.client.meta("sheets.properties(title)");
     const existingTabs = (meta.sheets || []).map(s => s.properties.title);
     const headers = {};
-    for (const tab of TAB_NAMES) {
-      if (!existingTabs.includes(tab)) continue;
+    // Fetch existing tab headers concurrently instead of waiting for each
+    // Google Sheets round-trip one by one on every cold isolate.
+    await Promise.all(TAB_NAMES.filter(tab => existingTabs.includes(tab)).map(async tab => {
       try { headers[tab] = (await this.client.values(rowRange(tab, 1, TABS[tab].length)))[0] || []; }
       catch { headers[tab] = []; }
-    }
+    }));
     const plan = schemaPlan(existingTabs, headers);
     if (plan.addTabs.length) {
       await this.client.batchUpdate({ requests: plan.addTabs.map(t => ({ addSheet: { properties: { title: t.title } } })) });
