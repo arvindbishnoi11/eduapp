@@ -19,9 +19,18 @@ export class SheetsApiError extends Error {
 }
 
 let cachedToken = null; // { token, expiresAt }
+let tokenPromise = null;
 
 /** Mint (and cache) a Google OAuth access token from the service-account JSON. */
 export async function googleAccessToken(serviceAccountJson) {
+  if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) return cachedToken.token;
+  if (tokenPromise) return tokenPromise;
+  tokenPromise = mintGoogleAccessToken(serviceAccountJson);
+  try { return await tokenPromise; }
+  finally { tokenPromise = null; }
+}
+
+async function mintGoogleAccessToken(serviceAccountJson) {
   if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) return cachedToken.token;
   if (typeof serviceAccountJson !== "string" || !serviceAccountJson.trim()) {
     throw new Error("SHEET_JSON is not set in Cloudflare Pages Production secrets. Add the complete Google service-account JSON, then redeploy.");
