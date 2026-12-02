@@ -39,13 +39,14 @@ export function ok(payload = {}, init = {}) {
 }
 
 export function errorResponse(error) {
-  const status = error instanceof HttpError ? error.status : 500;
-  const code = error instanceof HttpError ? error.code : "INTERNAL_ERROR";
-  const message = status >= 500 && !(error instanceof HttpError)
-    ? "The server could not complete this request. Please try again."
-    : error.message || "Request failed.";
+  const sheetsError = error?.name === "SheetsApiError";
+  const status = error instanceof HttpError ? error.status : (sheetsError ? 502 : 500);
+  const code = error instanceof HttpError ? error.code : (sheetsError ? "SHEETS_API_ERROR" : "INTERNAL_ERROR");
+  const message = error instanceof HttpError || sheetsError
+    ? (error.message || "Request failed.")
+    : "The server could not complete this request. Please try again.";
   if (status >= 500) console.error("EasyGame API error", { code, message: error.message, stack: error.stack });
-  return json({ ok: false, code, error: message, ...(error.extra || {}) }, { status });
+  return json({ ok: false, code, error: message, ...(error.extra || {}), ...(sheetsError ? { hint: error.hint || "" } : {}) }, { status });
 }
 
 const MAX_BODY_BYTES = 512 * 1024;
