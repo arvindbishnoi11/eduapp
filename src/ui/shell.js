@@ -46,7 +46,7 @@ export function createPublicShell() {
   const el = h("div", { class: "public" },
     h("header", { class: "public-header" },
       h("a", { class: "brand", href: "/", "aria-label": `${APP_NAME} home` },
-        h("span", { class: "brand-mark", text: "E" }),
+        h("img", { class: "brand-logo-icon", src: "/favicon.svg?v=3", alt: "", width: "34", height: "34" }),
         h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))
       ),
       h("div", { class: "row gap-8" },
@@ -57,7 +57,7 @@ export function createPublicShell() {
     ),
     main,
     h("footer", { class: "public-footer" },
-      h("a", { class: "brand", href: "/" }, h("span", { class: "brand-mark", text: "E" }), h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))),
+      h("a", { class: "brand", href: "/" }, h("img", { class: "brand-logo-icon", src: "/favicon.svg?v=3", alt: "", width: "34", height: "34" }), h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))),
       h("div", { class: "footer-links" },
         h("a", { href: "/login", onclick: event => { event.preventDefault(); navigate("/login"); } }, "Sign in"),
         h("a", { href: "/signup", onclick: event => { event.preventDefault(); navigate("/signup"); } }, "Create account"),
@@ -74,7 +74,7 @@ export function createAuthShell() {
   const el = h("div", { class: "auth-layout" },
     h("div", { class: "auth-side", "aria-hidden": "true" },
       h("div", { class: "auth-side-inner" },
-        h("a", { class: "brand", href: "/" }, h("span", { class: "brand-mark", text: "E" }), h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))),
+        h("a", { class: "brand", href: "/" }, h("img", { class: "brand-logo-icon", src: "/favicon.svg?v=3", alt: "", width: "34", height: "34" }), h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))),
         h("h2", null, "Your next chapter ", h("span", { class: "gradient-text" }, "starts here.")),
         h("p", { class: "muted" }, "Structured batches, lecture series, tests and a progress system that actually reflects the work you put in."),
         h("ul", { class: "auth-points" },
@@ -157,7 +157,7 @@ export function createAppShell() {
     );
     clear(sidebar);
     sidebar.append(
-      h("a", { class: "brand sidebar-brand", href: "/dashboard" }, h("span", { class: "brand-mark", text: "E" }), h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))),
+      h("a", { class: "brand sidebar-brand", href: "/dashboard" }, h("img", { class: "brand-logo-icon", src: "/favicon.svg?v=3", alt: "", width: "34", height: "34" }), h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))),
       sideProfile,
       xpMini,
       nav,
@@ -283,7 +283,7 @@ export function createAdminShell() {
     clear(sidebar);
     sidebar.append(
       h("a", { class: "brand sidebar-brand", href: "/admin" },
-        h("span", { class: "brand-mark", text: "E" }),
+        h("img", { class: "brand-logo-icon", src: "/favicon.svg?v=3", alt: "", width: "34", height: "34" }),
         h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))
       ),
       h("div", { class: "side-profile" },
