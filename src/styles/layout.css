@@ -302,3 +302,8 @@
   .sidebar { background: var(--surface); }
   .mobile-nav .active, .mobile-nav .active svg { color: var(--eg-orange); }
 }
+
+/* Official EasyGame logo assets */
+.brand-logo-icon { display:block; width:34px; height:34px; flex:0 0 34px; object-fit:contain; border-radius:10px; }
+.auth-side .brand-logo-icon { width:42px; height:42px; flex-basis:42px; }
+.onboarding-card .brand-logo-icon { width:38px; height:38px; flex-basis:38px; }
