@@ -6,7 +6,7 @@
 # Example: SHEET_JSON={"type":"service_account","project_id":"...","client_email":"examcrack@long-disk-515710-g2.iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"}
 SHEET_JSON=
 
-# Optional — enables Admin → YouTube Import (YouTube Data API v3 key, server-side only).
+# Optional only — enables bulk playlist/video metadata import. Not needed for manual lecture links or embedded playback. (server-side only)
 YOUTUBE_API_KEY=
 
 # Optional overrides (defaults are compiled in):
