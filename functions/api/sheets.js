@@ -69,14 +69,15 @@ async function verifyFirebase(idToken, apiKey) {
 }
 
 async function sheetsWrite(token, path, body) {
-  const response = await fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(SHEET_ID) + "/" + path, {
+  const endpoint = "https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(SHEET_ID) + (path.startsWith(":") ? "" : "/") + path;
+  const response = await fetch(endpoint, {
     method: "POST",
     headers: { authorization: "Bearer " + token, "content-type": "application/json" },
     body: JSON.stringify(body)
   });
   const data = await readJson(response);
   if (!response.ok) {
-    const msg = data.error?.message || data.raw || "Google Sheets write failed";
+    const msg = data.error?.message || (data.raw ? "Google returned a non-JSON response: " + data.raw.slice(0, 180).replace(/\\s+/g, " ") : "Google Sheets write failed");
     const err = new Error("Could not create sheet tables (HTTP " + response.status + "): " + msg + ". Confirm the service account has Editor access and that the SHEET_JSON belongs to that exact account.");
     err.httpStatus = response.status; throw err;
   }
@@ -143,7 +144,7 @@ export async function onRequestGet({ request, env }) {
       ];
       const missing = definitions.filter(d => !sheetMap.has(d.title));
       if (missing.length) {
-        await sheetsWrite(googleToken, "batchUpdate", {
+        await sheetsWrite(googleToken, ":batchUpdate", {
           requests: missing.map(d => ({ addSheet: { properties: { title: d.title } } }))
         });
       }
