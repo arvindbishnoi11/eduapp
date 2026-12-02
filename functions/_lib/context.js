@@ -60,7 +60,9 @@ export async function withApi(first, second, third, fourth) {
       const token = await googleAccessToken(cfg.sheetJson); // throws a clear error when SHEET_JSON is unset
       const client = createSheetsClient(token, cfg.sheetId);
       const repo = new Repo(client, cfg.sheetId);
-      await repo.ensureSchema();
+      // Reads do not need schema discovery. Repo.flush() initializes/repairs
+      // headers lazily only when a request actually writes data. This avoids
+      // a metadata call plus many header reads on every cold-start GET.
 
       const adminRecord = await findAdminRecord(repo, firebaseUser.email);
       principal = buildPrincipal({ uid: firebaseUser.uid, email: firebaseUser.email, displayName: firebaseUser.displayName, adminRecord });
