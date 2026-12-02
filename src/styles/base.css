@@ -122,3 +122,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 0; }
 }
 .mt-12 { margin-top: 12px; } .mb-12 { margin-bottom: 12px; }
 .clamp-1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Branded startup/loading screen */
+.boot { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px; padding:24px; }
+.boot-logo { display:block; width:min(260px,72vw); height:auto; max-height:190px; object-fit:contain; animation:bootLogoPulse 1.8s ease-in-out infinite; }
+@keyframes bootLogoPulse { 0%,100% { opacity:.88; transform:translateY(0) scale(1); } 50% { opacity:1; transform:translateY(-3px) scale(1.025); } }
