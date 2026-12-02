@@ -25,12 +25,17 @@ function messageBox() {
 }
 
 async function afterSignIn(next) {
+  let session = null;
   try {
-    await loadSession();
+    session = await loadSession();
   } catch (error) {
     toast.error(error.message || "Signed in, but your profile could not be loaded.");
   }
-  const target = next && next.startsWith("/") ? next : "/dashboard";
+  // Never force an already-complete student through onboarding again.
+  const requested = next && next.startsWith("/") ? next : "";
+  const target = session?.profile?.onboarded
+    ? (requested && requested !== "/onboarding" ? requested : "/dashboard")
+    : (requested || "/dashboard");
   navigate(target, { replace: true });
 }
 
