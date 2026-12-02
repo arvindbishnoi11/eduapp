@@ -80,7 +80,7 @@ function hero(banners) {
       h("div", { class: "float-card card-top" }, h("span", { class: "mini-icon purple" }, "✦"), h("div", null, h("b", { text: "Stay consistent" }), h("small", { text: "XP for every minute you study" }))),
       h("div", { class: "study-panel" },
         h("div", { class: "panel-head" }, h("span", { class: "panel-label", text: "Your study space" }), h("span", { class: "live-pill", text: "READY" })),
-        h("div", { class: "study-symbol" }, "E", h("span", { text: "G" })),
+        h("img", { class: "hero-brand-logo", src: "/assets/easygame-logo.svg", alt: "EasyGame — Learning made fun", loading: "eager" }),
         h("div", { class: "panel-title" }, "Make every study session count."),
         h("div", { class: "progress" }, h("span", { style: "width:64%" })),
         h("div", { class: "panel-foot" }, h("span", { text: "YOUR GOALS" }), h("b", { text: "START TODAY ↗" }))
