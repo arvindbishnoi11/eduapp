@@ -108,6 +108,39 @@ export class Repo {
     finally { if (this.cache.pendingReads.get(tab) === promise) this.cache.pendingReads.delete(tab); }
   }
 
+  /**
+   * Read many tabs at once, using the cache where possible and a single
+   * `values:batchGet` request for whatever is missing. Returns a Map.
+   */
+  async allMany(tabs) {
+    const result = new Map();
+    const missing = [];
+    for (const tab of tabs) {
+      if (result.has(tab)) continue;
+      const hit = this.cache.rows.get(tab);
+      if (hit && Date.now() - hit.at < CACHE_TTL_MS) { result.set(tab, hit.rows); continue; }
+      missing.push(tab);
+    }
+    if (!missing.length) return result;
+    const ranges = missing.map(tab => `'${tab.replace(/'/g, "''")}'!${READ_RANGE}`);
+    let payload = null;
+    try { payload = await this.client.batchGet(ranges); }
+    catch { payload = null; }
+    if (!payload) {
+      // A missing tab fails the whole batch — fall back to per-tab reads that
+      // tolerate absent sheets.
+      for (const tab of missing) result.set(tab, await this.all(tab));
+      return result;
+    }
+    const valueRanges = payload.valueRanges || [];
+    missing.forEach((tab, index) => {
+      const rows = rowsToObjects(valueRanges[index]?.values || []);
+      this.cache.rows.set(tab, { at: Date.now(), rows });
+      result.set(tab, rows);
+    });
+    return result;
+  }
+
   async find(tab, id) {
     if (!id) return null;
     const rows = await this.all(tab);

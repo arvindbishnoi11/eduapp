@@ -102,15 +102,30 @@ export function createAppShell() {
   const content = h("main", { id: "main", class: "content" });
   const sidebar = h("aside", { class: "sidebar", id: "app-sidebar" });
   const scrim = h("div", { class: "sidebar-scrim hidden" });
-  const titleEl = h("div", { class: "topbar-title" });
+  const topTitle = h("h1", { text: "Dashboard" });
+  const topSubtitle = h("p", { class: "hidden" });
+  const titleEl = h("div", { class: "topbar-title" }, topTitle, topSubtitle);
   const actionsEl = h("div", { class: "topbar-actions" });
 
+  let unreadCount = () => 0;
+  let sidebarKey = "";
+  let actionsKey = "";
+
+  function isActive(path) {
+    const current = location.pathname;
+    return current === path || (path !== "/dashboard" && current.startsWith(`${path}/`));
+  }
+
+  function featureOn(flag) {
+    return (state.session?.featureFlags || {})[flag] !== false;
+  }
+
   function navLink(item, { mobile = false } = {}) {
-    const active = isActive(item.path);
     return h("a", {
-      class: `nav-item ${active ? "active" : ""}`.trim(),
+      class: `nav-item ${isActive(item.path) ? "active" : ""}`.trim(),
       href: item.path,
-      "aria-current": active ? "page" : undefined
+      "data-nav-path": item.path,
+      "aria-current": isActive(item.path) ? "page" : undefined
     }, icon(item.icon || "grid", { size: mobile ? 21 : 18 }), h("span", { text: item.label }), item.badge || null);
   }
 
@@ -128,14 +143,12 @@ export function createAppShell() {
     }
     const unread = unreadCount();
     nav.appendChild(h("div", { class: "nav-label", text: "Account" }));
-    nav.appendChild(h("a", { class: `nav-item ${isActive("/notifications") ? "active" : ""}`.trim(), href: "/notifications" },
+    nav.appendChild(h("a", { class: `nav-item ${isActive("/notifications") ? "active" : ""}`.trim(), href: "/notifications", "data-nav-path": "/notifications" },
       icon("bell"),
       h("span", { text: "Notifications" }),
       unread ? h("i", { class: "nav-count", text: unread > 99 ? "99+" : String(unread) }) : null
     ));
   }
-
-  let unreadCount = () => 0;
 
   function renderProfile() {
     const p = profile();
@@ -165,6 +178,27 @@ export function createAppShell() {
     );
     renderNav();
     renderFoot();
+    syncActive();
+  }
+
+  function sidebarSignature() {
+    const p = profile();
+    const s = stats();
+    const lvl = levelInfo();
+    const flags = ["leaderboard", "achievements", "tests", "feedback"].map(f => (featureOn(f) ? 1 : 0)).join("");
+    return [
+      p?.name || "", p?.exam || "", p?.level || "", s?.totalXp || 0,
+      lvl?.level || 1, Math.round((lvl?.progress || 0) * 100), lvl?.toNext ?? 0,
+      unreadCount(), state.session?.isAdmin ? 1 : 0, flags
+    ].join("|");
+  }
+
+  /** Rebuild the sidebar only when its content actually changed (not per navigation). */
+  function ensureSidebar() {
+    const next = sidebarSignature();
+    if (next === sidebarKey && sidebar.childElementCount) return;
+    sidebarKey = next;
+    renderProfile();
   }
 
   function renderFoot() {
@@ -192,7 +226,7 @@ export function createAppShell() {
     return h("nav", { class: "mobile-nav", "aria-label": "Mobile" },
       ...items.map(item => {
         const active = isActive(item.path);
-        return h("a", { class: active ? "active" : "", href: item.path, "aria-current": active ? "page" : undefined },
+        return h("a", { class: active ? "active" : "", href: item.path, "data-nav-path": item.path, "aria-current": active ? "page" : undefined },
           icon(item.icon, { size: 21 }),
           h("span", { text: item.label }),
           item.path === "/notifications" && unreadCount() ? h("i", { class: "nav-count", text: String(unreadCount()) }) : null
@@ -218,13 +252,11 @@ export function createAppShell() {
   const el = h("div", { class: "app" }, sidebar, scrim, h("div", { class: "main-col" }, topbar, content), mobile);
   scrim.addEventListener("click", () => openSidebar(false));
 
-  function renderTopbar(meta = {}) {
+  function renderTopbarActions() {
     const p = profile();
-    clear(titleEl);
-    titleEl.append(
-      h("h1", { text: meta.title || "Dashboard" }),
-      meta.subtitle ? h("p", { text: meta.subtitle }) : null
-    );
+    const key = `${p?.name || ""}|${unreadCount()}`;
+    if (key === actionsKey && actionsEl.childElementCount) return;
+    actionsKey = key;
     clear(actionsEl);
     actionsEl.append(
       themeButton(),
@@ -236,25 +268,34 @@ export function createAppShell() {
     );
   }
 
-  function isActive(path) {
-    const current = location.pathname;
-    return current === path || (path !== "/dashboard" && current.startsWith(`${path}/`));
+  function renderTopbar(meta = {}) {
+    topTitle.textContent = meta.title || "Dashboard";
+    topSubtitle.textContent = meta.subtitle || "";
+    topSubtitle.classList.toggle("hidden", !meta.subtitle);
+    renderTopbarActions();
   }
 
-  function featureOn(flag) {
-    return (state.session?.featureFlags || {})[flag] !== false;
+  function syncActive() {
+    for (const link of el.querySelectorAll("[data-nav-path]")) {
+      const path = link.getAttribute("data-nav-path");
+      const active = isActive(path);
+      link.classList.toggle("active", active);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
   }
 
   return {
     el,
     mount(node) { mount(content, node); },
     update({ route } = {}) {
-      renderProfile();
+      ensureSidebar();
+      syncActive();
       renderTopbar({ title: route?.title || "Dashboard" });
     },
     setTitle(title, subtitle) { renderTopbar({ title, subtitle }); },
-    setUnreadCounter(fn) { unreadCount = fn; renderNav(); renderTopbar({}); },
-    refresh() { renderProfile(); renderTopbar({}); }
+    setUnreadCounter(fn) { unreadCount = fn; sidebarKey = ""; actionsKey = ""; ensureSidebar(); renderTopbar({}); },
+    refresh() { sidebarKey = ""; actionsKey = ""; ensureSidebar(); renderTopbar({}); }
   };
 }
 
@@ -263,18 +304,46 @@ export function createAdminShell() {
   const nav = h("nav", { class: "side-nav", "aria-label": "Admin" });
   const content = h("main", { id: "main", class: "content" });
   const sidebar = h("aside", { class: "sidebar", id: "admin-sidebar" });
-  const titleEl = h("div", { class: "topbar-title" });
+  const scrubEl = h("div", { class: "sidebar-scrim hidden" });
+  const topTitle = h("span", { text: "Admin Overview" });
+  const badgeText = h("span", { text: "Admin" });
+  const titleEl = h("div", { class: "topbar-title" },
+    h("h1", { class: "row gap-8", style: "align-items:center" }, topTitle, h("span", { class: "admin-badge" }, icon("shield", { size: 12 }), badgeText)),
+    h("p", { text: "Manage content, students and platform settings." })
+  );
   const actionsEl = h("div", { class: "topbar-actions" });
-  const scrim = h("div", { class: "sidebar-scrim hidden" });
+
+  let sidebarKey = "";
+  let profileKey = "";
+
+  function isActive(path) {
+    return location.pathname === path;
+  }
+
+  function navHref(section) {
+    return `/admin/${section.id}`;
+  }
+
+  function activeFor(section) {
+    return location.pathname === navHref(section) || (section.id === "overview" && location.pathname === "/admin");
+  }
 
   function renderNav() {
     clear(nav);
     nav.appendChild(h("div", { class: "nav-label", text: "Administration" }));
+    if (!sections().length) {
+      nav.appendChild(h("p", { class: "tiny muted", style: "padding:8px 12px;line-height:1.5" },
+        "No admin sections are available for this account. Sign out and sign in again to refresh your permissions."));
+      return;
+    }
     for (const section of sections()) {
-      const active = location.pathname === `/admin/${section.id}` || (section.id === "overview" && location.pathname === "/admin");
-      nav.appendChild(h("a", { class: `nav-item ${active ? "active" : ""}`.trim(), href: `/admin/${section.id}`, "aria-current": active ? "page" : undefined },
-        icon(ADMIN_ICONS[section.id] || "grid"), h("span", { text: section.label })
-      ));
+      const active = activeFor(section);
+      nav.appendChild(h("a", {
+        class: `nav-item ${active ? "active" : ""}`.trim(),
+        href: navHref(section),
+        "data-nav-path": navHref(section),
+        "aria-current": active ? "page" : undefined
+      }, icon(section.icon || ADMIN_ICONS[section.id] || "grid"), h("span", { text: section.label })));
     }
   }
 
@@ -286,7 +355,7 @@ export function createAdminShell() {
         h("img", { class: "brand-logo-icon", src: "/favicon.svg?v=3", alt: "", width: "34", height: "34" }),
         h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))
       ),
-      h("div", { class: "side-profile" },
+      h("a", { class: "side-profile", href: "/dashboard" },
         avatar(p?.name || "Admin", { size: 38 }),
         h("div", { class: "grow", style: "min-width:0" },
           h("b", { class: "truncate", text: p?.name || "Admin" }),
@@ -304,30 +373,59 @@ export function createAdminShell() {
     renderNav();
   }
 
+  function sectionsKey() {
+    return sections().map(s => `${s.id}:${s.label}`).join(",");
+  }
+
+  /** The admin sidebar only depends on identity + granted sections, not on the current page. */
+  function ensureSidebar() {
+    const p = profile();
+    const next = `${p?.name || ""}|${state.session?.superAdmin ? 1 : 0}|${sectionsKey()}`;
+    if (next === sidebarKey && sidebar.childElementCount) return;
+    sidebarKey = next;
+    renderSidebar();
+  }
+
+  function syncActive() {
+    for (const link of nav.querySelectorAll("[data-nav-path]")) {
+      const path = link.getAttribute("data-nav-path");
+      const active = isActive(path) || (path === "/admin/overview" && location.pathname === "/admin");
+      link.classList.toggle("active", active);
+      if (active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+  }
+
   const topbar = h("header", { class: "topbar" },
-    h("button", { class: "icon-btn menu-toggle", type: "button", "aria-label": "Open menu", onclick: () => { sidebar.classList.add("open"); scrim.classList.remove("hidden"); } }, icon("menu")),
+    h("button", { class: "icon-btn menu-toggle", type: "button", "aria-label": "Open menu", onclick: () => { sidebar.classList.add("open"); scrubEl.classList.remove("hidden"); } }, icon("menu")),
     titleEl,
     actionsEl
   );
-  scrim.addEventListener("click", () => { sidebar.classList.remove("open"); scrim.classList.add("hidden"); });
+  scrubEl.addEventListener("click", () => { sidebar.classList.remove("open"); scrubEl.classList.add("hidden"); });
 
-  const el = h("div", { class: "app" }, sidebar, scrim, h("div", { class: "main-col" }, topbar, content));
+  const el = h("div", { class: "app" }, sidebar, scrubEl, h("div", { class: "main-col" }, topbar, content));
 
   function renderTopbar(title = "Admin Overview") {
-    clear(titleEl);
-    titleEl.append(
-      h("h1", { class: "row gap-8", style: "align-items:center" }, title, h("span", { class: "admin-badge" }, icon("shield", { size: 12 }), state.session?.superAdmin ? "Super Admin" : "Admin")),
-      h("p", { text: "Manage content, students and platform settings." })
-    );
-    clear(actionsEl);
-    actionsEl.append(themeButton());
+    const isSuper = Boolean(state.session?.superAdmin);
+    const nextProfileKey = `${profile()?.name || ""}|${isSuper ? 1 : 0}`;
+    topTitle.textContent = title;
+    badgeText.textContent = isSuper ? "Super Admin" : "Admin";
+    if (nextProfileKey !== profileKey || !actionsEl.childElementCount) {
+      profileKey = nextProfileKey;
+      clear(actionsEl);
+      actionsEl.append(
+        h("a", { class: "btn btn-ghost btn-sm row gap-8", href: "/dashboard" }, icon("arrow-left", { size: 15 }), "Student view"),
+        themeButton()
+      );
+    }
   }
 
   return {
     el,
     mount(node) { mount(content, node); },
     update({ route } = {}) {
-      renderSidebar();
+      ensureSidebar();
+      syncActive();
       renderTopbar(route?.title || "Admin Overview");
     },
     setTitle(title) { renderTopbar(title); }

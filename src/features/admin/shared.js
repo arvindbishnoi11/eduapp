@@ -150,8 +150,17 @@ export async function removeWithConfirm({ message, onConfirm, confirmText = "Del
   }
 }
 
-/** Standard admin page scaffold with search + filters + table. */
-export function adminTablePage({ title, subtitle, searchPlaceholder = "Search…", filters = [], actions = [], columns, rows, onRowClick, emptyTitle = "Nothing here yet", emptyMessage = "" }) {
+/**
+ * Standard admin page scaffold with search + filters + table.
+ *
+ * Tables are paginated and rows are indexed for search once (not on every
+ * keystroke), so a 200-row directory stays responsive while typing.
+ */
+export function adminTablePage({
+  title, subtitle, searchPlaceholder = "Search…", filters = [], actions = [],
+  columns, rows, onRowClick, emptyTitle = "Nothing here yet", emptyMessage = "",
+  pageSize = 25
+}) {
   const toolbarEl = h("div", { class: "toolbar" });
   const search = h("input", { class: "input", type: "search", placeholder: searchPlaceholder, "aria-label": searchPlaceholder });
   toolbarEl.appendChild(h("div", { class: "search" }, icon("search"), search));
@@ -162,34 +171,79 @@ export function adminTablePage({ title, subtitle, searchPlaceholder = "Search…
       h("option", { value: "", text: filter.label }),
       ...(filter.options || []).map(option => h("option", { value: option.value ?? option, text: option.label ?? option }))
     );
-    select.addEventListener("change", () => { filterState[filter.key] = select.value; redraw(); });
+    select.addEventListener("change", () => { filterState[filter.key] = select.value; cursor = 0; redraw(); });
     toolbarEl.appendChild(select);
   }
   for (const action of actions) toolbarEl.appendChild(action);
 
   const body = h("div");
-  const page = h("div", { class: "stack gap-16" }, pageHead({ eyebrow: "Administration", title, subtitle }), toolbarEl, body);
+  const footer = h("div", { class: "table-foot hidden" });
+  const page = h("div", { class: "stack gap-16" }, pageHead({ eyebrow: "Administration", title, subtitle }), toolbarEl, body, footer);
 
-  function redraw() {
-    clear(body);
+  const searchIndex = new WeakMap();
+  let cursor = 0;
+
+  function haystack(row) {
+    let text = searchIndex.get(row);
+    if (text === undefined) {
+      text = Object.values(row).map(value => {
+        if (value === null || value === undefined) return "";
+        if (typeof value === "object") { try { return JSON.stringify(value); } catch { return ""; } }
+        return String(value);
+      }).join(" ").toLowerCase();
+      searchIndex.set(row, text);
+    }
+    return text;
+  }
+
+  function visibleRows() {
     let list = typeof rows === "function" ? rows() : rows;
     const term = search.value.trim().toLowerCase();
-    if (term) list = list.filter(row => JSON.stringify(row).toLowerCase().includes(term));
+    if (term) list = list.filter(row => haystack(row).includes(term));
     for (const [key, value] of Object.entries(filterState)) {
       if (value) list = list.filter(row => String(row[key] ?? "").toLowerCase() === String(value).toLowerCase());
     }
+    return list;
+  }
+
+  function redraw() {
+    const list = visibleRows();
+    clear(body);
+    clear(footer);
     if (!list.length) {
+      footer.classList.add("hidden");
       body.appendChild(emptyState({ title: emptyTitle, message: emptyMessage, iconName: "list" }));
       return;
     }
-    body.appendChild(dataTable({ columns, rows: list, onRowClick }));
+    const pages = Math.max(1, Math.ceil(list.length / pageSize));
+    if (cursor >= pages) cursor = pages - 1;
+    if (cursor < 0) cursor = 0;
+    const slice = list.slice(cursor * pageSize, cursor * pageSize + pageSize);
+    body.appendChild(dataTable({ columns, rows: slice, onRowClick }));
+
+    if (list.length > pageSize) {
+      footer.classList.remove("hidden");
+      footer.append(
+        h("span", { class: "tiny muted", text: `Showing ${cursor * pageSize + 1}–${cursor * pageSize + slice.length} of ${list.length}` }),
+        h("div", { class: "row gap-8" },
+          h("button", { class: "btn btn-ghost btn-sm", type: "button", disabled: cursor === 0, onclick: () => { cursor--; redraw(); } }, icon("chevron-left", { size: 15 }), "Prev"),
+          h("span", { class: "tiny muted", text: `Page ${cursor + 1} / ${pages}` }),
+          h("button", { class: "btn btn-ghost btn-sm", type: "button", disabled: cursor >= pages - 1, onclick: () => { cursor++; redraw(); } }, "Next", icon("chevron-right", { size: 15 }))
+        )
+      );
+    } else {
+      footer.classList.add("hidden");
+    }
   }
 
   let timer;
-  search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(redraw, 220); });
+  search.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { cursor = 0; redraw(); }, 160);
+  });
   redraw();
   page.redraw = redraw;
-  page.setRows = next => { rows = next; redraw(); };
+  page.setRows = next => { rows = next; cursor = 0; redraw(); };
   return page;
 }
 

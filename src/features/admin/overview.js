@@ -39,20 +39,23 @@ export async function renderAdminOverview({ analyticsOnly = false } = {}) {
 
   function render(data) {
     clear(body);
-    const t = data.totals;
+    // Never let a partial payload blank the dashboard: fall back to zeros and
+    // mark the whole object as safe to read.
+    const t = data?.totals || {};
+    const safe = value => (Number.isFinite(Number(value)) ? Number(value) : 0);
 
     body.appendChild(h("div", { class: "stat-grid" },
-      statCard({ label: "Total students", value: fmtNumber(t.students), sub: `${fmtNumber(t.jeeStudents)} JEE · ${fmtNumber(t.neetStudents)} NEET`, iconName: "users" }),
-      statCard({ label: "Active students", value: fmtNumber(t.activeStudents), sub: "Active in the last 7 days", iconName: "activity" }),
-      statCard({ label: "New registrations", value: fmtNumber(t.newRegistrations), sub: "In the selected period", iconName: "user" }),
-      statCard({ label: "Batches", value: fmtNumber(t.batches), sub: `${fmtNumber(t.publishedSeries)} published series`, iconName: "layers" }),
-      statCard({ label: "Lectures", value: fmtNumber(t.lectures), sub: "Published in the library", iconName: "play-circle" }),
-      statCard({ label: "Tests", value: fmtNumber(t.tests), sub: `${fmtNumber(t.testAttempts)} attempts`, iconName: "clipboard" }),
+      statCard({ label: "Total students", value: fmtNumber(safe(t.students)), sub: `${fmtNumber(safe(t.jeeStudents))} JEE · ${fmtNumber(safe(t.neetStudents))} NEET`, iconName: "users" }),
+      statCard({ label: "Active students", value: fmtNumber(safe(t.activeStudents)), sub: "Active in the last 7 days", iconName: "activity" }),
+      statCard({ label: "New registrations", value: fmtNumber(safe(t.newRegistrations)), sub: "In the selected period", iconName: "user" }),
+      statCard({ label: "Batches", value: fmtNumber(safe(t.batches)), sub: `${fmtNumber(safe(t.publishedSeries))} published series`, iconName: "layers" }),
+      statCard({ label: "Lectures", value: fmtNumber(safe(t.lectures)), sub: "Published in the library", iconName: "play-circle" }),
+      statCard({ label: "Tests", value: fmtNumber(safe(t.tests)), sub: `${fmtNumber(safe(t.testAttempts))} attempts`, iconName: "clipboard" }),
       statCard({ label: "Average test score", value: t.averageTestPerformance === null ? "—" : `${t.averageTestPerformance}%`, sub: t.averageTestPerformance === null ? "No submitted attempts yet" : "Across submitted attempts", iconName: "percent" }),
-      statCard({ label: "Eligible watch time", value: fmtMinutes(t.eligibleWatchMinutes), sub: `${fmtNumber(t.xpEarned)} XP earned`, iconName: "clock" }),
-      statCard({ label: "Feedback", value: fmtNumber(t.feedbackCount), sub: `${fmtNumber(t.unresolvedFeedback)} unresolved`, iconName: "message" }),
-      statCard({ label: "Banner clicks", value: fmtNumber(t.bannerClicks), sub: `${fmtNumber(t.bannerImpressions)} impressions`, iconName: "image" }),
-      statCard({ label: "Notifications", value: fmtNumber(t.notificationsSent), sub: t.notificationEngagement === null ? "No read data yet" : `${t.notificationEngagement}% read rate`, iconName: "bell" })
+      statCard({ label: "Eligible watch time", value: fmtMinutes(t.eligibleWatchMinutes), sub: `${fmtNumber(safe(t.xpEarned))} XP earned`, iconName: "clock" }),
+      statCard({ label: "Feedback", value: fmtNumber(safe(t.feedbackCount)), sub: `${fmtNumber(safe(t.unresolvedFeedback))} unresolved`, iconName: "message" }),
+      statCard({ label: "Banner clicks", value: fmtNumber(safe(t.bannerClicks)), sub: `${fmtNumber(safe(t.bannerImpressions))} impressions`, iconName: "image" }),
+      statCard({ label: "Notifications", value: fmtNumber(safe(t.notificationsSent)), sub: t.notificationEngagement === null ? "No read data yet" : `${t.notificationEngagement}% read rate`, iconName: "bell" })
     ));
 
     const charts = data.charts || {};

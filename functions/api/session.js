@@ -11,13 +11,25 @@ import { DEFAULT_XP_RULES } from "../_lib/xp.js";
  */
 export const onRequestGet = (request, env) =>
   withApi(request, env, { methods: ["GET"], limit: { limit: 60, window: 60_000 } }, async ({ principal, repo }) => {
+    // Warm both tabs with one batched read; ensureStudentRecord and the
+    // settings lookups below then resolve from the isolate cache.
+    await repo.allMany(["Students", "Settings"]);
     const row = await ensureStudentRecord(repo, principal);
-    const levelsSetting = await repo.getSettingJson("levels", null);
+    // Every setting lives in the same cached Settings tab — read them together
+    // instead of making the browser wait through five sequential lookups.
+    const [levelsSetting, achievementsSetting, xpRules, featureFlags] = await Promise.all([
+      repo.getSettingJson("levels", null),
+      repo.getSettingJson("achievements", null),
+      repo.getSettingJson("xpRules", DEFAULT_XP_RULES),
+      repo.getSettingJson("featureFlags", {
+        leaderboard: true, achievements: true, xp: true, tests: true, feedback: true, banners: true, enrollment: true
+      })
+    ]);
     const ladder = Array.isArray(levelsSetting) && levelsSetting.length
       ? levelsSetting.map((l, i) => ({ level: i + 1, name: String(l.name || `Level ${i + 1}`), xp: Number(l.xp) || 0 }))
       : DEFAULT_LEVELS;
     const stats = studentStats(row);
-    const achievements = serializableAchievements(await repo.getSettingJson("achievements", null)) ||
+    const achievements = serializableAchievements(achievementsSetting) ||
       DEFAULT_ACHIEVEMENTS.map(a => ({ id: a.id, name: a.name, description: a.description, icon: a.icon }));
 
     return {
@@ -35,9 +47,7 @@ export const onRequestGet = (request, env) =>
       level: levelAt(ladder, stats.totalXp),
       levels: ladder,
       achievements,
-      xpRules: await repo.getSettingJson("xpRules", DEFAULT_XP_RULES),
-      featureFlags: await repo.getSettingJson("featureFlags", {
-        leaderboard: true, achievements: true, xp: true, tests: true, feedback: true, banners: true, enrollment: true
-      })
+      xpRules,
+      featureFlags
     };
   });

@@ -4,6 +4,7 @@
  * /batches/abc_123 work on a hard refresh.
  */
 import { h, clear, mount } from "./dom.js";
+import { animateCounters } from "./anim.js";
 
 const routes = [];
 const shells = new Map();
@@ -60,8 +61,23 @@ function parseQuery(search) {
   return Object.fromEntries(new URLSearchParams(search || ""));
 }
 
+let renderToken = 0;
+
+/** Lightweight skeleton shown only when a route takes longer than a blink. */
+function loadingNode() {
+  return h("div", { class: "stack gap-16 skeleton-page", "aria-busy": "true", "aria-label": "Loading" },
+    h("div", { class: "skeleton", style: "height:34px;width:min(320px,60%)" }),
+    h("div", { class: "skeleton", style: "height:14px;width:min(420px,80%);margin-top:-6px" }),
+    h("div", { class: "skeleton-grid" },
+      ...Array.from({ length: 4 }, () => h("div", { class: "skeleton sk-card" }))
+    ),
+    h("div", { class: "skeleton", style: "height:220px;border-radius:18px" })
+  );
+}
+
 export async function render() {
   if (!appRoot) return;
+  const token = ++renderToken;
   const path = location.pathname;
   const query = parseQuery(location.search);
   const found = matchRoute(path);
@@ -74,18 +90,23 @@ export async function render() {
     )
   );
 
-  if (!found) { paint("none", notFound, {}, {}, null); return; }
+  if (!found) { paint("none", notFound(), {}, {}, null); return; }
 
   const { route, params } = found;
 
   // Guards run through a hook registered by main.js so auth state stays centralised.
   if (typeof routeGuard === "function") {
     const redirect = await routeGuard(route, params, query);
+    if (token !== renderToken) return; // a newer navigation won the race
     if (redirect) { navigate(redirect, { replace: true }); return; }
   }
 
   const layout = route.layout || "none";
   let node;
+  // Show a skeleton instead of a frozen page when a fetch-backed route is slow.
+  const skeletonTimer = setTimeout(() => {
+    if (token === renderToken && layout === currentLayout && currentShell) currentShell.mount(loadingNode());
+  }, 140);
   try {
     node = await route.render({ params, query, navigate });
   } catch (error) {
@@ -98,7 +119,11 @@ export async function render() {
         h("button", { class: "btn btn-soft", type: "button", onclick: () => location.reload() }, "Reload page")
       )
     );
+  } finally {
+    clearTimeout(skeletonTimer);
   }
+  // Never paint a response that arrived after the user already moved on.
+  if (token !== renderToken) return;
   paint(layout, node, params, query, route);
 }
 
@@ -112,10 +137,16 @@ function paint(layout, node, params, query, route) {
     currentLayout = layout;
   }
   currentShell.mount(node);
+  // Every route change animates in; admin pages additionally stagger their blocks.
+  if (node && node.nodeType === 1) {
+    node.classList.add("page-enter");
+    if (layout === "admin") node.classList.add("admin-enter");
+  }
   currentShell.update?.({ params, query, route });
   currentCleanup = node?.__cleanup || null;
   document.title = route?.title ? `${route.title} · EasyGame` : "EasyGame — Learn. Practise. Win.";
   window.scrollTo({ top: 0, behavior: "auto" });
+  if (node && node.nodeType === 1) animateCounters(node);
   const main = document.getElementById("main");
   if (main) main.setAttribute("tabindex", "-1");
 }

@@ -6,6 +6,8 @@ import { h } from "./dom.js";
 import { fmtCompact } from "./format.js";
 
 const reduceMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Web Animations API is missing in some embedded/older browsers — never throw. */
+const canAnimate = el => typeof el?.animate === "function";
 
 function frame(height) {
   const width = 640;
@@ -65,7 +67,7 @@ export function lineChart(data, { height = 190, color = "#8b5cf6", area = true, 
       svg.append(h("path", { class: "area", d: areaPath }));
     }
     const line = h("path", { class: "line-path", d: path });
-    if (!reduceMotion() && coords.length > 1) {
+    if (!reduceMotion() && coords.length > 1 && canAnimate(line)) {
       const length = coords.reduce((sum, [cx, cy], i) => {
         if (!i) return 0;
         const [px, py] = coords[i - 1];

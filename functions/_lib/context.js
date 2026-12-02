@@ -43,9 +43,6 @@ export async function withApi(first, second, third, fourth) {
   try {
     if (!allowed.includes(method)) return methodNotAllowed(allowed);
     const cfg = getConfig(env);
-    if (options.auth !== false && cfg.sheetJsonError) {
-      throw new HttpError(503, "SHEETS_NOT_CONFIGURED", "Google Sheets is not connected. Add the complete service-account JSON as the SHEET_JSON Production secret in Cloudflare Pages, then redeploy.");
-    }
     const url = new URL(request.url);
     const ip = clientIp(request);
     const budget = options.limit || (method === "GET" ? LIMITS.read : LIMITS.write);
@@ -57,6 +54,11 @@ export async function withApi(first, second, third, fourth) {
       const idToken = bearerToken(request);
       const firebaseUser = await verifyFirebaseIdToken(idToken, cfg.firebaseApiKey);
       if (firebaseUser.disabled) throw forbidden("This account has been disabled. Contact support.", "ACCOUNT_DISABLED");
+      // Configuration is checked only after identity is proven, so a missing
+      // secret can never mask an authentication failure (401 must win over 503).
+      if (cfg.sheetJsonError) {
+        throw new HttpError(503, "SHEETS_NOT_CONFIGURED", "Google Sheets is not connected. Add the complete service-account JSON as the SHEET_JSON Production secret in Cloudflare Pages, then redeploy.");
+      }
       const token = await googleAccessToken(cfg.sheetJson); // throws a clear error when SHEET_JSON is unset
       const client = createSheetsClient(token, cfg.sheetId);
       const repo = new Repo(client, cfg.sheetId);

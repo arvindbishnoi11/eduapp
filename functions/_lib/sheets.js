@@ -128,6 +128,17 @@ export function createSheetsClient(token, sheetId) {
       const data = await request(token, sheetId, `/values/${encodeURIComponent(range)}`);
       return data.values || [];
     },
+    /**
+     * Read many ranges in a single HTTP request. Dashboards need a dozen tabs;
+     * one batchGet is dramatically faster than a dozen round-trips.
+     */
+    async batchGet(ranges) {
+      if (!ranges.length) return { valueRanges: [] };
+      const params = new URLSearchParams();
+      for (const range of ranges) params.append("ranges", range);
+      params.set("majorDimension", "ROWS");
+      return request(token, sheetId, `values:batchGet?${params.toString()}`);
+    },
     async append(tab, rows) {
       if (!rows.length) return { updates: {} };
       // values.append accepts valueInputOption and insertDataOption as URL

@@ -25,7 +25,25 @@ function buildUrl(path, query) {
   return url.toString();
 }
 
-async function request(path, { method = "GET", body, query, signal } = {}) {
+/**
+ * Public entry point: retries once with a freshly minted Firebase token when the
+ * server answers 401 (expired ID token). Without this, an admin who left the tab
+ * open saw "Sign in required" on every action until a manual reload.
+ */
+async function request(path, options = {}) {
+  try {
+    return await cachedRequest(path, options);
+  } catch (error) {
+    if (options.retried || error?.status !== 401) throw error;
+    const fresh = await idToken(true).catch(() => "");
+    if (!fresh) throw error;
+    getCache.clear();
+    inflight.clear();
+    return cachedRequest(path, { ...options, retried: true });
+  }
+}
+
+async function cachedRequest(path, { method = "GET", body, query, signal } = {}) {
   const url = buildUrl(path, query);
   const token = await idToken();
   const cacheKey = method === "GET" ? `${url}::${token || "anonymous"}` : "";
@@ -86,9 +104,9 @@ async function performRequest(path, { method = "GET", body, query, signal, token
 
 export const api = {
   get: (path, query, options) => request(path, { ...options, method: "GET", query }),
-  post: (path, body, options) => { getCache.clear(); return request(path, { ...options, method: "POST", body }); },
-  put: (path, body, options) => { getCache.clear(); return request(path, { ...options, method: "PUT", body }); },
-  del: (path, query, options) => { getCache.clear(); return request(path, { ...options, method: "DELETE", query }); },
+  post: (path, body, options) => { invalidateReads(); return request(path, { ...options, method: "POST", body }); },
+  put: (path, body, options) => { invalidateReads(); return request(path, { ...options, method: "PUT", body }); },
+  del: (path, query, options) => { invalidateReads(); return request(path, { ...options, method: "DELETE", query }); },
 
   /** GET with an in-flight de-duplication guard for list endpoints. */
   async cached(key, path, query) {
@@ -102,7 +120,14 @@ export const api = {
 
 const inflight = new Map();
 const getCache = new Map();
-const GET_CACHE_TTL_MS = 4000;
+const GET_CACHE_TTL_MS = 15000;
+
+/** A write must invalidate both cached and in-flight reads, or the UI can show
+ *  pre-write data right after a successful save. */
+function invalidateReads() {
+  getCache.clear();
+  inflight.clear();
+}
 
 export function isAuthError(error) {
   return error?.code === "AUTH_REQUIRED" || error?.status === 401;

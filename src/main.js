@@ -98,7 +98,7 @@ function adminSection(ctx) {
       )
     );
   }
-  const allowed = (state.session?.adminSections || []).some(s => s.id === id);
+  const allowed = state.session?.superAdmin || (state.session?.adminSections || []).some(s => s.id === id);
   if (!allowed) {
     return h("div", { class: "content-narrow" },
       h("div", { class: "empty empty-error", style: "margin-top:60px" },
@@ -140,6 +140,12 @@ function guard(route) {
   if (route.layout === "admin" && signedIn && !state.session?.isAdmin) {
     toast.error("Administrator access required.");
     return "/dashboard";
+  }
+  // An admin without "View platform analytics" has no Overview page: send them
+  // to the first section they can actually open instead of a permission error.
+  if (route.path === "/admin" && signedIn && state.session?.isAdmin && !state.session?.superAdmin) {
+    const sections = state.session?.adminSections || [];
+    if (sections.length && !sections.some(section => section.id === "overview")) return `/admin/${sections[0].id}`;
   }
   return null;
 }
