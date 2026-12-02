@@ -194,7 +194,8 @@ export async function handleList(ctx, resource) {
       const seriesId = cleanText(query.get("seriesId"), { max: 64 });
       const batchId = cleanText(query.get("batchId"), { max: 64 });
       const visibleBatches = new Set((await repo.all("Batches")).filter(b => studentCanSeeBatch(b, access)).map(b => b.ID));
-      const visibleSeries = new Set((await repo.all("Series")).filter(s => !s.BatchId || visibleBatches.has(s.BatchId)).map(s => s.ID));
+      const visibleSeries = new Set((await repo.all("Series")).filter(s => !s.BatchId || visibleBatches.has(s.BatchId))
+        .filter(s => scopeToProfile(s, access)).map(s => s.ID));
       let rows = (await repo.all("Lectures"))
         .filter(r => String(r.Status || "").toLowerCase() === "published")
         .filter(r => (!r.BatchId || visibleBatches.has(r.BatchId)) && (!r.SeriesId || visibleSeries.has(r.SeriesId)))
