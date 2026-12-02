@@ -15,8 +15,14 @@ export function applyProps(el, props) {
     else if (key === "html") el.innerHTML = value; // trusted, static markup only
     else if (key === "style" && typeof value === "object") Object.assign(el.style, value);
     else if (key === "dataset") Object.assign(el.dataset, value);
-    else if (key === "attrs") for (const [a, v] of Object.entries(value)) if (v !== false && v !== null && v !== undefined) el.setAttribute(a, v === true ? "" : v);
-    else if (key.startsWith("on") && typeof value === "function") el.addEventListener(key.slice(2).toLowerCase(), value);
+    else if (key === "attrs") {
+      for (const [a, v] of Object.entries(value)) {
+        if (v !== false && v !== null && v !== undefined) el.setAttribute(a, v === true ? "" : v);
+      }
+    }
+    else if (key.startsWith("on") && typeof value === "function") {
+      el.addEventListener(key.slice(2).toLowerCase(), value);
+    }
     else if (key in el && typeof value !== "object") el[key] = value;
     else el.setAttribute(key, value === true ? "" : value);
   }
