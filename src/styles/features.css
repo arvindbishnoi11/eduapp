@@ -244,3 +244,49 @@
 @media (max-width: 640px) { .import-row { grid-template-columns: auto 1fr; } .import-row img, .import-row .thumb-fallback { display: none; } .import-row > span:last-child { grid-column: 2; } }
 
 .auth-message { min-height: 1.2em; font-size: .85rem; }
+
+
+/* ---- EasyGame learning workspace refresh (PW-inspired clarity, original brand) ---- */
+:root {
+  --eg-orange: #ff6b35;
+  --eg-orange-soft: rgba(255,107,53,.10);
+  --eg-blue: #3867e8;
+  --eg-blue-soft: rgba(56,103,232,.10);
+  --violet: #f06b42;
+  --purple: #ff875b;
+  --indigo: #e6533d;
+  --accent: #f06b42;
+  --accent-2: #3867e8;
+  --gradient-brand: linear-gradient(135deg, #ff875b 0%, #f06b42 52%, #e6533d 100%);
+  --gradient-soft: linear-gradient(135deg, rgba(255,135,91,.14), rgba(56,103,232,.08));
+  --gradient-text: linear-gradient(100deg, #e6533d 0%, #f06b42 45%, #3867e8 100%);
+}
+.content-card, .batch-card, .series-card {
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  box-shadow: 0 5px 22px rgba(18, 31, 64, .045);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.content-card:hover, .batch-card:hover, .series-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--eg-blue) 35%, var(--line));
+  box-shadow: 0 14px 34px rgba(18, 31, 64, .10);
+}
+.content-card .thumb, .content-card .thumb img { border-radius: 14px 14px 0 0; }
+.hero-welcome {
+  border-radius: 22px;
+  border: 1px solid color-mix(in srgb, var(--eg-blue) 18%, var(--line));
+  background: linear-gradient(118deg, var(--surface) 0%, color-mix(in srgb, var(--eg-blue-soft) 65%, var(--surface)) 58%, color-mix(in srgb, var(--eg-orange-soft) 55%, var(--surface)) 100%);
+  box-shadow: 0 12px 32px rgba(18,31,64,.055);
+}
+.page-head h1, .page-head h2 { letter-spacing: -.035em; }
+.admin-table, .table-wrap { border-radius: 16px; overflow: hidden; }
+.card { border-radius: 18px; }
+.btn-primary { background: linear-gradient(135deg, var(--eg-orange), #f04d38); border-color: transparent; box-shadow: 0 5px 14px rgba(255,107,53,.20); }
+.btn-primary:hover { filter: brightness(.97); transform: translateY(-1px); }
+.input:focus, .select:focus, .textarea:focus { border-color: var(--eg-blue); box-shadow: 0 0 0 3px var(--eg-blue-soft); }
+.player-shell { border-radius: 18px; overflow: hidden; background: #080b14; box-shadow: 0 16px 40px rgba(0,0,0,.18); }
+@media (max-width: 720px) {
+  .hero-welcome { border-radius: 16px; padding: 18px; }
+  .content-card { border-radius: 15px; }
+}
