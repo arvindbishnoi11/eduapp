@@ -8,7 +8,7 @@ Premium learning platform for **Class 11 / 12, JEE and NEET** students — batch
 | Backend | **Cloudflare Pages Functions** (`functions/api/**`) — every request verifies the Firebase ID token, resolves permissions server-side and talks to storage through one repository layer |
 | Auth | **Firebase Authentication** (email/password) — unchanged from the original project |
 | Storage | **Google Sheets** (existing spreadsheet, existing tabs preserved) through the modular repository layer (`functions/_lib/repo.js`); Firestore-ready interfaces documented in `docs/DATA_MODEL.md` |
-| Video | YouTube IFrame Player API + YouTube Data API v3 (import only, key server-side) |
+| Video | YouTube embedded IFrame player — manual video links and playback need **no YouTube Data API key**; optional bulk playlist import can use a server-side key |
 
 ## Quick start
 
@@ -29,7 +29,7 @@ npm run dev            # full stack locally: wrangler pages dev (Pages Functions
 | Variable | Required | Purpose |
 |---|---|---|
 | `SHEET_JSON` | **yes** | Complete Google service-account JSON (one line). Used to call the Google Sheets API from Pages Functions only. |
-| `YOUTUBE_API_KEY` | no | YouTube Data API v3 key. Enables **Admin → YouTube Import**. Without it the import page says it is not configured. |
+| `YOUTUBE_API_KEY` | no | Optional only: enables bulk playlist/video metadata import. Not needed to add a lecture manually or play embedded YouTube videos. |
 | `SHEET_ID` | no | Overrides the compiled-in spreadsheet ID (`1-h-wDrEhhmH1vi_BXsfvEgWwW6K4uhwzMNOuipm3UZE`). |
 | `SUPER_ADMIN_EMAIL` | no | Overrides the permanent Super Admin e-mail (default `arvindbishnoi@gmail.com`). |
 | `FIREBASE_API_KEY` | no | Overrides the Firebase web API key used for server-side token verification. |
