@@ -8,11 +8,20 @@ function b64url(input) {
   return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 function pemBytes(pem) {
-  const body = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
-  const raw = atob(body);
-  return Uint8Array.from(raw, c => c.charCodeAt(0));
+  const body = String(pem || "").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
+  if (!body) throw new Error("SHEET_JSON private_key is empty. Add the complete private_key from the service-account JSON.");
+  try { return Uint8Array.from(atob(body), c => c.charCodeAt(0)); }
+  catch { throw new Error("SHEET_JSON private_key is not valid PEM/base64. Paste the original downloaded service-account JSON without editing it."); }
+}
+async function readJson(response) {
+  const raw = await response.text();
+  try { return raw ? JSON.parse(raw) : {}; }
+  catch { return { raw: raw.slice(0, 500) }; }
 }
 async function googleAccessToken(serviceAccount) {
+  if (!serviceAccount.client_email || !serviceAccount.private_key) {
+    throw new Error("SHEET_JSON must contain both client_email and private_key.");
+  }
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claim = b64url(JSON.stringify({
@@ -23,8 +32,13 @@ async function googleAccessToken(serviceAccount) {
     exp: now + 3500
   }));
   const unsigned = header + "." + claim;
-  const key = await crypto.subtle.importKey("pkcs8", pemBytes(serviceAccount.private_key),
-    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  let key;
+  try {
+    key = await crypto.subtle.importKey("pkcs8", pemBytes(serviceAccount.private_key),
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  } catch (e) {
+    throw new Error("Could not read the service-account private key in SHEET_JSON. Re-download a new JSON key from Google Cloud and replace the Cloudflare secret. (" + e.message + ")");
+  }
   const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
   const assertion = unsigned + "." + b64url(new Uint8Array(signature));
   const response = await fetch("https://oauth2.googleapis.com/token", {
@@ -34,8 +48,11 @@ async function googleAccessToken(serviceAccount) {
       assertion
     })
   });
-  const data = await response.json();
-  if (!response.ok || !data.access_token) throw new Error("Google service-account authentication failed. Check SHEET_JSON.");
+  const data = await readJson(response);
+  if (!response.ok || !data.access_token) {
+    const reason = data.error_description || data.error || "Unknown OAuth error";
+    throw new Error("Google authentication failed (" + response.status + "): " + reason + ". Check that SHEET_JSON is the complete, active service-account JSON and its private key has not been deleted.");
+  }
   return data.access_token;
 }
 async function verifyFirebase(idToken, apiKey) {
@@ -43,46 +60,92 @@ async function verifyFirebase(idToken, apiKey) {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ idToken })
   });
-  const data = await response.json();
-  if (!response.ok || !data.users?.length) throw new Error("Sign in required. Please sign in again.");
+  const data = await readJson(response);
+  if (!response.ok || !data.users?.length) {
+    const code = data.error?.message || "INVALID_ID_TOKEN";
+    throw new Error("Firebase session verification failed (" + code + "). Sign out and sign in again. Confirm the Firebase project/API key configured in the app is correct.");
+  }
   return data.users[0];
 }
 async function sheetsFetch(token, path) {
   const response = await fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(SHEET_ID) + "/" + path, {
     headers: { authorization: "Bearer " + token }
   });
-  const data = await response.json();
+  const data = await readJson(response);
   if (!response.ok) {
-    console.error("Google Sheets API response", data);
-    throw new Error("Google Sheets read failed. Check that Sheets API is enabled and the spreadsheet is shared with the service-account email as Viewer.");
+    const apiMessage = data.error?.message || data.error?.status || data.raw || "No error details returned";
+    const reasons = (data.error?.details || []).map(d => d.reason || d.metadata?.reason).filter(Boolean);
+    const reasonText = reasons.length ? " [" + [...new Set(reasons)].join(", ") + "]" : "";
+    let fix = "Check the spreadsheet ID and service-account access.";
+    if (response.status === 403) {
+      fix = "Open Google Cloud Console for the project that owns this service account, enable Google Sheets API, then confirm this exact service-account email has access to this spreadsheet. Editor access is sufficient; sharing with a different email will not work.";
+    } else if (response.status === 404) {
+      fix = "The spreadsheet ID may be wrong, or the service account cannot see this spreadsheet. Confirm the URL ID and share the file with the exact client_email shown in your SHEET_JSON.";
+    } else if (response.status === 400) {
+      fix = "The requested tab/range may be invalid. Check the tab name and avoid unsupported characters.";
+    } else if (response.status === 429) {
+      fix = "Google Sheets API quota was reached. Wait briefly and retry; check quota limits in Google Cloud Console.";
+    }
+    const err = new Error("Google Sheets API error HTTP " + response.status + reasonText + ": " + apiMessage + ". " + fix);
+    err.httpStatus = response.status;
+    err.googleReason = reasons[0] || data.error?.status || "UNKNOWN";
+    throw err;
   }
   return data;
 }
 export async function onRequestGet({ request, env }) {
-  const cors = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+  const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" };
+  let stage = "request";
   try {
     const auth = request.headers.get("authorization") || "";
     const idToken = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-    if (!idToken) return Response.json({ ok: false, error: "Sign in required" }, { status: 401, headers: cors });
+    if (!idToken) return Response.json({ ok: false, code: "AUTH_REQUIRED", error: "Sign in required. Please sign in again." }, { status: 401, headers });
+    stage = "firebase";
     const firebaseUser = await verifyFirebase(idToken, env.FIREBASE_API_KEY || DEFAULT_FIREBASE_API_KEY);
-    if (!env.SHEET_JSON) throw new Error("Cloudflare secret SHEET_JSON is missing. Add the complete service-account JSON in Pages → Settings → Variables and secrets.");
+    stage = "configuration";
+    if (!env.SHEET_JSON) {
+      const err = new Error("Cloudflare secret SHEET_JSON is missing. Add the complete service-account JSON under Pages → Settings → Variables and secrets → Production, then redeploy.");
+      err.code = "SHEET_JSON_MISSING"; throw err;
+    }
     let serviceAccount;
     try { serviceAccount = JSON.parse(env.SHEET_JSON); }
-    catch { throw new Error("SHEET_JSON is not valid JSON. Paste the complete service-account JSON file contents."); }
-    if (!serviceAccount.client_email || !serviceAccount.private_key) throw new Error("SHEET_JSON must contain client_email and private_key.");
+    catch { const err = new Error("SHEET_JSON is not valid JSON. Replace it with the complete, original service-account JSON file contents."); err.code = "SHEET_JSON_INVALID"; throw err; }
+    if (!serviceAccount.client_email || !serviceAccount.private_key) {
+      const err = new Error("SHEET_JSON is missing client_email or private_key. Use the complete service-account JSON key, not only the email address."); err.code = "SHEET_JSON_FIELDS_MISSING"; throw err;
+    }
+    stage = "google_auth";
     const googleToken = await googleAccessToken(serviceAccount);
     const url = new URL(request.url);
     const action = url.searchParams.get("action");
+    if (action === "diagnose") {
+      stage = "diagnose";
+      const meta = await sheetsFetch(googleToken, "?fields=spreadsheetId,properties.title,sheets.properties.title");
+      return Response.json({
+        ok: true, diagnostic: true, spreadsheetTitle: meta.properties?.title || "",
+        spreadsheetId: meta.spreadsheetId || SHEET_ID, serviceAccountEmail: serviceAccount.client_email,
+        tabs: (meta.sheets || []).map(s => s.properties.title),
+        firebaseEmail: firebaseUser.email || null,
+        message: "Firebase sign-in, service-account authentication, and Google Sheets access all succeeded."
+      }, { headers });
+    }
+    stage = "sheets_read";
     if (action === "tabs") {
       const data = await sheetsFetch(googleToken, "?fields=sheets.properties.title");
-      return Response.json({ ok: true, tabs: (data.sheets || []).map(s => s.properties.title) }, { headers: cors });
+      return Response.json({ ok: true, tabs: (data.sheets || []).map(s => s.properties.title) }, { headers });
     }
     const tab = url.searchParams.get("tab") || "";
-    if (!tab || tab.length > 80 || /[\[\]*?]/.test(tab)) throw new Error("Invalid sheet tab");
+    if (!tab || tab.length > 80 || /[\[\]*?]/.test(tab)) {
+      return Response.json({ ok: false, code: "INVALID_TAB", error: "Invalid sheet tab name. Select an existing tab." }, { status: 400, headers });
+    }
     const range = "'" + tab.replace(/'/g, "''") + "'!A:Z";
     const data = await sheetsFetch(googleToken, "values/" + encodeURIComponent(range));
-    return Response.json({ ok: true, tab, values: data.values || [], rowCount: (data.values || []).length, user: { email: firebaseUser.email } }, { headers: cors });
+    return Response.json({ ok: true, tab, values: data.values || [], rowCount: (data.values || []).length, user: { email: firebaseUser.email } }, { headers });
   } catch (error) {
-    return Response.json({ ok: false, error: error.message || "Request failed" }, { status: 500, headers: cors });
+    console.error("EasyGame Sheets API failure", { stage, message: error.message, httpStatus: error.httpStatus, googleReason: error.googleReason });
+    return Response.json({
+      ok: false, code: error.code || "SHEETS_REQUEST_FAILED", stage,
+      httpStatus: error.httpStatus || null, googleReason: error.googleReason || null,
+      error: error.message || "Request failed. Check Cloudflare Pages Function logs."
+    }, { status: error.httpStatus === 429 ? 429 : error.message?.includes("Firebase session") ? 401 : 500, headers });
   }
 }
