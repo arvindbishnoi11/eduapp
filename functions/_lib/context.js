@@ -4,6 +4,7 @@
  * → principal/RBAC resolution → repository + schema bootstrap → handler → flush.
  */
 import { getConfig } from "./env.js";
+import { HttpError } from "./http.js";
 import { json, methodNotAllowed, readJsonBody, bearerToken, errorResponse, tooMany, forbidden } from "./http.js";
 import { verifyFirebaseIdToken } from "./auth.js";
 import { googleAccessToken, createSheetsClient } from "./sheets.js";
@@ -42,6 +43,9 @@ export async function withApi(first, second, third, fourth) {
   try {
     if (!allowed.includes(method)) return methodNotAllowed(allowed);
     const cfg = getConfig(env);
+    if (options.auth !== false && cfg.sheetJsonError) {
+      throw new HttpError(503, "SHEETS_NOT_CONFIGURED", "Google Sheets is not connected. Add the complete service-account JSON as the SHEET_JSON Production secret in Cloudflare Pages, then redeploy.");
+    }
     const url = new URL(request.url);
     const ip = clientIp(request);
     const budget = options.limit || (method === "GET" ? LIMITS.read : LIMITS.write);
