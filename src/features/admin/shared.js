@@ -1,0 +1,200 @@
+/** Shared admin UI: declarative forms, drawers, confirmations. */
+import { h, clear } from "../../core/dom.js";
+import { icon } from "../../core/icons.js";
+import { openDrawer, openModal, confirmDialog } from "../../core/modal.js";
+import { toast } from "../../core/toast.js";
+import { badge, dataTable, emptyState, pageHead } from "../../core/format-extra.js";
+import { can } from "../../core/store.js";
+
+export { pageHead, badge, dataTable, emptyState, icon, h, clear };
+
+/** Build a form element from declarative field definitions. */
+export function buildForm(fields, values = {}) {
+  const inputs = {};
+  const form = h("form", { class: "form-grid", novalidate: false });
+
+  for (const field of fields) {
+    const value = values[field.key] ?? field.default ?? "";
+    let input;
+    switch (field.type) {
+      case "textarea":
+        input = h("textarea", { class: "textarea", id: `f-${field.key}`, maxlength: field.max || 8000, placeholder: field.placeholder || "" }, value);
+        break;
+      case "select":
+        input = h("select", { class: "select", id: `f-${field.key}` },
+          ...(field.required ? [] : [h("option", { value: "", text: field.placeholder || "— none —" })]),
+          ...(field.options || []).map(option => {
+            const optValue = option.value ?? option;
+            const optLabel = option.label ?? option;
+            return h("option", { value: String(optValue), text: String(optLabel), selected: String(value) === String(optValue) });
+          })
+        );
+        break;
+      case "checkbox":
+        input = h("input", { type: "checkbox", id: `f-${field.key}`, checked: Boolean(value) });
+        break;
+      case "number":
+        input = h("input", { class: "input", type: "number", id: `f-${field.key}`, value: value === "" || value === null || value === undefined ? "" : String(value), min: field.min ?? "", max: field.max ?? "", step: field.step || "1", placeholder: field.placeholder || "" });
+        break;
+      case "datetime":
+        input = h("input", { class: "input", type: "datetime-local", id: `f-${field.key}`, value: toLocalInput(value) });
+        break;
+      case "date":
+        input = h("input", { class: "input", type: "date", id: `f-${field.key}`, value: value ? String(value).slice(0, 10) : "" });
+        break;
+      case "url":
+        input = h("input", { class: "input", type: "url", id: `f-${field.key}`, value: String(value), placeholder: field.placeholder || "https://…", inputmode: "url" });
+        break;
+      default:
+        input = h("input", { class: "input", type: field.type || "text", id: `f-${field.key}`, value: String(value ?? ""), maxlength: field.max || 500, placeholder: field.placeholder || "", required: Boolean(field.required) });
+    }
+    if (field.required && field.type !== "checkbox") input.required = true;
+    inputs[field.key] = input;
+
+    const wrapper = h("div", { class: `field ${field.span === 2 ? "span-2" : ""}`.trim() },
+      field.type === "checkbox"
+        ? h("label", { class: "checkbox-row" }, input, h("span", { text: field.label }))
+        : h("label", { for: `f-${field.key}`, text: field.label + (field.required ? " *" : "") }),
+      field.type === "checkbox" ? null : input,
+      field.hint ? h("span", { class: "field-hint", text: field.hint }) : null
+    );
+    form.appendChild(wrapper);
+  }
+
+  function toLocalInput(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = n => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function fromLocalInput(raw) {
+    if (!raw) return "";
+    const d = new Date(raw);
+    return Number.isNaN(d.getTime()) ? "" : d.toISOString();
+  }
+
+  return {
+    el: form,
+    inputs,
+    getValue(key) {
+      const field = fields.find(f => f.key === key);
+      const input = inputs[key];
+      if (!input) return undefined;
+      if (field.type === "checkbox") return input.checked;
+      if (field.type === "datetime") return fromLocalInput(input.value);
+      if (field.type === "number") return input.value === "" ? "" : Number(input.value);
+      return input.value;
+    },
+    getValues() {
+      const out = {};
+      for (const field of fields) out[field.key] = this.getValue(field.key);
+      return out;
+    },
+    validate() {
+      for (const field of fields) {
+        if (!field.required) continue;
+        const value = this.getValue(field.key);
+        if (value === "" || value === null || value === undefined) return `${field.label} is required.`;
+      }
+      return null;
+    }
+  };
+}
+
+/** Open a drawer with a form for create/edit. */
+export function openFormDrawer({ title, subtitle = "", fields, values = {}, submitLabel = "Save", onSubmit, wide = false }) {
+  const form = buildForm(fields, values);
+  const errorEl = h("p", { class: "field-error", role: "alert", style: "min-height:1.1em;margin:0" });
+  const submit = h("button", { class: "btn btn-primary", type: "button" }, submitLabel, icon("check"));
+
+  const drawer = openDrawer({
+    title,
+    subtitle,
+    size: wide ? "wide" : "",
+    body: h("div", { class: "stack gap-12" }, form.el, errorEl),
+    footer: () => [h("button", { class: "btn btn-ghost", type: "button", onclick: () => drawer.close() }, "Cancel"), submit]
+  });
+
+  submit.addEventListener("click", async () => {
+    const problem = form.validate();
+    if (problem) { errorEl.textContent = problem; return; }
+    errorEl.textContent = "";
+    submit.disabled = true;
+    submit.textContent = "Saving…";
+    try {
+      await onSubmit(form.getValues(), form);
+      drawer.close();
+    } catch (error) {
+      errorEl.textContent = error.message;
+      submit.disabled = false;
+      clear(submit);
+      submit.append(document.createTextNode(`${submitLabel} `), icon("check"));
+    }
+  });
+
+  return drawer;
+}
+
+export async function removeWithConfirm({ message, onConfirm, confirmText = "Delete" }) {
+  const confirmed = await confirmDialog({ title: "Delete this record?", message, confirmText, danger: true });
+  if (!confirmed) return false;
+  try {
+    await onConfirm();
+    toast.success("Deleted.");
+    return true;
+  } catch (error) {
+    toast.error(error.message);
+    return false;
+  }
+}
+
+/** Standard admin page scaffold with search + filters + table. */
+export function adminTablePage({ title, subtitle, searchPlaceholder = "Search…", filters = [], actions = [], columns, rows, onRowClick, emptyTitle = "Nothing here yet", emptyMessage = "" }) {
+  const toolbarEl = h("div", { class: "toolbar" });
+  const search = h("input", { class: "input", type: "search", placeholder: searchPlaceholder, "aria-label": searchPlaceholder });
+  toolbarEl.appendChild(h("div", { class: "search" }, icon("search"), search));
+
+  const filterState = {};
+  for (const filter of filters) {
+    const select = h("select", { class: "select filter-select", "aria-label": filter.label },
+      h("option", { value: "", text: filter.label }),
+      ...(filter.options || []).map(option => h("option", { value: option.value ?? option, text: option.label ?? option }))
+    );
+    select.addEventListener("change", () => { filterState[filter.key] = select.value; redraw(); });
+    toolbarEl.appendChild(select);
+  }
+  for (const action of actions) toolbarEl.appendChild(action);
+
+  const body = h("div");
+  const page = h("div", { class: "stack gap-16" }, pageHead({ eyebrow: "Administration", title, subtitle }), toolbarEl, body);
+
+  function redraw() {
+    clear(body);
+    let list = typeof rows === "function" ? rows() : rows;
+    const term = search.value.trim().toLowerCase();
+    if (term) list = list.filter(row => JSON.stringify(row).toLowerCase().includes(term));
+    for (const [key, value] of Object.entries(filterState)) {
+      if (value) list = list.filter(row => String(row[key] ?? "").toLowerCase() === String(value).toLowerCase());
+    }
+    if (!list.length) {
+      body.appendChild(emptyState({ title: emptyTitle, message: emptyMessage, iconName: "list" }));
+      return;
+    }
+    body.appendChild(dataTable({ columns, rows: list, onRowClick }));
+  }
+
+  let timer;
+  search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(redraw, 220); });
+  redraw();
+  page.redraw = redraw;
+  page.setRows = next => { rows = next; redraw(); };
+  return page;
+}
+
+export function actionButton(label, iconName, onClick, tone = "btn-soft") {
+  return h("button", { class: `btn btn-sm ${tone}`, type: "button", onclick: onClick }, icon(iconName, { size: 15 }), label);
+}
+
+export { can, openModal, toast };

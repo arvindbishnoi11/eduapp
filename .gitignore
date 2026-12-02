@@ -8,3 +8,6 @@ firebase-debug.log
 service-account*.json
 *serviceAccountKey*.json
 .DS_Store
+# local secrets / tooling
+.dev.vars
+.wrangler/

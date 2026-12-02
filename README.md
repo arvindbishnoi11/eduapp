@@ -1,79 +1,76 @@
 # EasyGame
 
-Free-tier educational learning portal for JEE, NEET, Class 11 and Class 12.
+Premium learning platform for **Class 11 / 12, JEE and NEET** students — batches, lecture series, YouTube lecture player with verified watch progress, a seven-type test engine graded on the server, XP/levels/achievements/leaderboards, banners, notifications, feedback and a granular-RBAC admin panel.
 
-## Architecture
-- Cloudflare Pages Free: static frontend hosting
-- Firebase Authentication: email/password login
-- Cloudflare Pages Functions: secure server-side Google Sheets bridge
-- Google Sheets: course content
+| Layer | Technology |
+|---|---|
+| Frontend | Static ES modules in `src/` (no build step), vanilla DOM, design tokens + CSS in `src/styles/`, Firebase SDK v13 from the official gstatic ESM CDN |
+| Backend | **Cloudflare Pages Functions** (`functions/api/**`) — every request verifies the Firebase ID token, resolves permissions server-side and talks to storage through one repository layer |
+| Auth | **Firebase Authentication** (email/password) — unchanged from the original project |
+| Storage | **Google Sheets** (existing spreadsheet, existing tabs preserved) through the modular repository layer (`functions/_lib/repo.js`); Firestore-ready interfaces documented in `docs/DATA_MODEL.md` |
+| Video | YouTube IFrame Player API + YouTube Data API v3 (import only, key server-side) |
 
-No Firebase Functions and no Cloudflare Worker are required.
+## Quick start
 
-## Important: credentials and .env
-The Google service-account key must be created in **JSON** format. The previously uploaded key must be revoked because it was exposed in a chat attachment. Create a fresh key only after revoking the old one.
+```bash
+npm install            # no runtime dependencies; devDependencies = ESLint only
+npm run verify         # check + lint + test (what CI should run)
+npm run check          # syntax check of every JS file + static import/export check
+npm run lint           # ESLint (no-undef, unused imports, …) over src/, functions/, tests/, scripts/
+npm test               # 81 unit + route smoke tests (node:test)
+npm run serve          # static preview of the frontend on http://0.0.0.0:8080 (no API)
+npm run dev            # full stack locally: wrangler pages dev (Pages Functions + /api) on :8788
+```
 
-**Do not commit the service-account JSON or a populated .env file to GitHub. Do not add the private JSON key to Cloudflare Pages variables.** This site is a static frontend; any secret embedded in its build can be downloaded by visitors. Cloudflare Pages environment variables are not a secure place for a key that browser code needs to read.
+`npm run dev` needs secrets for anything beyond the public routes: copy `.dev.vars.example` to `.dev.vars` and fill in `SHEET_JSON` (see `docs/SETUP.md`). Never commit `.dev.vars`.
 
-The service-account JSON belongs in Cloudflare Pages **Secrets** (server-side), under `SHEET_JSON`. The Firebase web API key is public client configuration and is already configured in `src/main.js`.
+## Configuration (all server-side — Cloudflare Pages → Settings → Variables and Secrets)
 
-## Firebase setup
-Firebase project: `easygame-de150`
+| Variable | Required | Purpose |
+|---|---|---|
+| `SHEET_JSON` | **yes** | Complete Google service-account JSON (one line). Used to call the Google Sheets API from Pages Functions only. |
+| `YOUTUBE_API_KEY` | no | YouTube Data API v3 key. Enables **Admin → YouTube Import**. Without it the import page says it is not configured. |
+| `SHEET_ID` | no | Overrides the compiled-in spreadsheet ID (`1-h-wDrEhhmH1vi_BXsfvEgWwW6K4uhwzMNOuipm3UZE`). |
+| `SUPER_ADMIN_EMAIL` | no | Overrides the permanent Super Admin e-mail (default `arvindbishnoi@gmail.com`). |
+| `FIREBASE_API_KEY` | no | Overrides the Firebase web API key used for server-side token verification. |
 
-In Firebase Console:
-1. Authentication → Sign-in method → enable **Email/Password**.
-2. Authentication → Settings → Authorized domains → add your actual Pages domain (for example `easygame.pages.dev` after it has been created).
+There are **no** `VITE_*`/`PUBLIC_*` secrets and no service-account material in the frontend. `src/config.js` holds only the public Firebase web config (which is not a credential).
 
-## Google Sheets setup
-Spreadsheet ID:
+Full setup, Super Admin provisioning and admin creation: **`docs/SETUP.md`**.
+Route reference: **`docs/API.md`** · Sheets/Firestore data model: **`docs/DATA_MODEL.md`** · Features, acceptance workflows, limitations: **`docs/FEATURES.md`** · Test results: **`docs/TESTING.md`**.
 
-`1-h-wDrEhhmH1vi_BXsfvEgWwW6K4uhwzMNOuipm3UZE`
+## Repository layout
 
-Service-account email:
+```
+index.html                  app shell (boot screen, #app, #modal-root, #toast-root, SEO/OG/JSON-LD)
+_redirects                  SPA fallback → /index.html (Cloudflare Pages)
+src/main.js                 router bootstrap, route table, guards (navigation only — the server re-checks everything)
+src/config.js               public Firebase config + enumerations (exams, classes, languages, feedback categories)
+src/core/                   dom, icons, auth, api, store, router, theme, toast, modal, format, chart, anim
+src/ui/shell.js             five layouts: public, auth, bare (onboarding), app (student), admin
+src/features/public/        marketing homepage (data-driven from /api/public/settings)
+src/features/auth/          login / signup / reset + 5-step onboarding
+src/features/student/       dashboard, library (batches/series/lectures/explore), watch player, assessment, gamification, account
+src/features/admin/         overview+analytics, students, content manager, youtube import, assessment, feedback, governance
+src/styles/                 tokens, base, components, layout, features (dark-first, light theme via [data-theme=light])
+functions/_lib/             env, http, validate, rbac, levels, xp, scoring, sheetmap, sheets, encoding, auth, repo, audit, ratelimit, youtube, context, serialize, resources, gamification, testengine
+functions/api/              one file per route (see docs/API.md)
+apps-script/Code.gs         legacy Apps Script backend — left intact, no longer used by the app
+scripts/                    check-syntax.mjs, check-imports.mjs, serve.mjs
+tests/                      node:test suites (pure logic + route smoke tests)
+docs/                       setup, API, data model, features, testing
+```
 
-`examcrack@long-disk-515710-g2.iam.gserviceaccount.com`
+## Security model (summary)
 
-1. In Google Cloud Console, revoke/delete the previously exposed service-account key.
-2. Create a replacement service-account key and choose **JSON** as the key type. Keep the downloaded file private.
-3. Ensure **Google Sheets API** is enabled in the service account's Google Cloud project.
-4. Share the spreadsheet with the service-account email above as **Editor** because EasyGame can create the missing `Tests` and `Results` tabs and write their header rows automatically. Existing tabs and data are not overwritten.
-5. In Cloudflare Pages → Settings → Variables and secrets, add `SHEET_JSON` as an encrypted **Secret** containing the complete service-account JSON. Add it to the Production environment (and Preview too if you test preview deployments).
-6. Redeploy the Pages project so the Pages Function receives the secret.
-7. Ensure the spreadsheet is shared with `examcrack@long-disk-515710-g2.iam.gserviceaccount.com` as Viewer and Google Sheets API is enabled in that service account's Cloud project.
+- The **Super Admin is a server-side constant** (`SUPER_ADMIN_EMAIL`). It is provisioned into the `Admins` tab the first time that account signs in, cannot be granted through signup, and no admin API call can suspend, demote or remove it.
+- Every `/api/*` request (except `/api/health` and `/api/public/settings`) carries a Firebase ID token that is verified with Google's identity toolkit **on the server**; permissions are resolved from the `Admins` tab per request. The browser never sends roles, XP, scores, batch access or ranks, and the server never trusts them.
+- Watch time, XP, streaks, scores, negative marking, ranks and percentiles are computed only in Pages Functions. Correct answers are never serialised to students before a result is released.
+- Secret-bearing serialisers (`adminTest`, `adminQuestion`, `serializeCode`) are reachable only through permission-checked admin branches; unit tests pin this.
 
-The `/api/sheets` Cloudflare Pages Function checks the Firebase sign-in token before returning spreadsheet data. It reads the spreadsheet ID configured in `functions/api/sheets.js`. The setup action can create only the fixed `Tests` and `Results` tabs and their header rows. It does not overwrite existing tabs or existing data. Student test attempts/results are not yet written by an exam engine.
+## Deployment
 
-## Cloudflare Pages
-Connect the GitHub repository `arvindbishnoi11/eduapp` to Cloudflare Pages:
-- Project name: `easygame`
-- Production branch: `main`
-- Framework preset: **None**
-- Build command: leave blank
-- Build output directory: `/`
-- Root directory: `/`
-
-Set `SHEET_JSON` as an encrypted Pages Secret. Never expose it to browser code, commit it to GitHub, or use a `VITE_`/`PUBLIC_` variable name.
-
-## Sheet structure
-Create tabs named to match the course tracks:
-- `JEE`
-- `NEET`
-- `Class 11` (also matches `11th` or `XI`)
-- `Class 12` (also matches `12th` or `XII`)
-
-The first row is displayed as table headings; later rows are displayed as data. The student dashboard reads the following optional tabs (first row must contain headers):
-
-### `Tests` tab
-Recommended columns: `Test Name`, `Subject`, `Start DateTime`, `End DateTime`, `Duration`, `Status`, `Description`.
-- Status values: `Live`, `Upcoming`, `Completed` (the app also infers status from start/end dates).
-- A test marked Live is displayed as live; the current UI is a test listing, not an exam-taking engine.
-
-### `Results` tab
-Recommended columns: `Test Name`, `Date`, `Score`, `Total Marks`, `Percentage`, `Rank`.
-- Each row appears in the results list and contributes to the dashboard summary where numeric score data is available.
-- Include an `Email` column for every result row. The dashboard only shows rows whose Email matches the signed-in Firebase account; rows without an Email column are hidden. The app filters result rows by the signed-in student's Email.
-
-The onboarding flow asks for a display name, JEE/NEET, and Class 11/Class 12/Dropper. The display name is saved to Firebase Authentication; exam/class preferences are currently saved in that browser's local storage, not synced between devices. The dashboard reads the Tests and Results tabs through the Cloudflare Pages Function. The current app is not yet a test-taking engine and does not submit attempts or calculate server-verified results.
-
-## Free-tier notes
-Cloudflare Pages, Apps Script, Firebase Authentication and Google Sheets have free quotas/limits, not unlimited capacity. Review the current quotas before a large public launch.
+1. Push to `main`. Cloudflare Pages (project `easygame`, framework preset **None**, output directory `/`) deploys the static site and `functions/` automatically.
+2. Add the secrets above to the **Production** environment and redeploy.
+3. Open `https://<your-pages-domain>/api/health` — it reports which integrations are configured (booleans only).
+4. Sign in once with `arvindbishnoi@gmail.com` → the Super Admin is created; open **Admin → Diagnostics** to confirm Sheets connectivity and that any missing tabs/columns were created.

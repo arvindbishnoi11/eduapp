@@ -1,0 +1,15 @@
+# Copy to .dev.vars for local development with `npm run dev` (wrangler pages dev).
+# NEVER commit .dev.vars. In production these are Cloudflare Pages → Settings →
+# Variables and Secrets (encrypted). Only SHEET_JSON is required.
+
+# Required — the full service-account JSON downloaded from Google Cloud, on one line.
+# Example: SHEET_JSON={"type":"service_account","project_id":"...","client_email":"examcrack@long-disk-515710-g2.iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"}
+SHEET_JSON=
+
+# Optional — enables Admin → YouTube Import (YouTube Data API v3 key, server-side only).
+YOUTUBE_API_KEY=
+
+# Optional overrides (defaults are compiled in):
+# SHEET_ID=1-h-wDrEhhmH1vi_BXsfvEgWwW6K4uhwzMNOuipm3UZE
+# SUPER_ADMIN_EMAIL=arvindbishnoi@gmail.com
+# FIREBASE_API_KEY=

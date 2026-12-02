@@ -1,60 +1,184 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-import { getAnalytics, isSupported } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-analytics.js";
-import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+/**
+ * EasyGame application bootstrap.
+ * Static ES modules — no build step, so the Cloudflare Pages "None" framework
+ * preset keeps working exactly as before.
+ */
+import { observeAuth } from "./core/auth.js";
+import { loadSession, clearSession, state } from "./core/store.js";
+import { startRouter, registerRoutes, setAppRoot, setShellFactory, render, setRouteGuard } from "./core/router.js";
+import { initTheme } from "./core/theme.js";
+import { toast } from "./core/toast.js";
+import { h } from "./core/dom.js";
+import { createPublicShell, createAuthShell, createAppShell, createAdminShell, createBareShell } from "./ui/shell.js";
+import { isAuthError } from "./core/api.js";
 
-const firebaseConfig={apiKey:"AIzaSyBoeM_QXo4wdcDHN3oTUminCtJF4AFbtk4",authDomain:"easygame-de150.firebaseapp.com",projectId:"easygame-de150",storageBucket:"easygame-de150.firebasestorage.app",messagingSenderId:"160750797102",appId:"1:160750797102:web:06f26de5eab90b6dc7fabf",measurementId:"G-DYY1TNCHRV"};
-const app=initializeApp(firebaseConfig),auth=getAuth(app);isSupported().then(ok=>ok&&getAnalytics(app)).catch(()=>{});
-const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const modal=$("#auth-modal"),form=$("#auth-form"),message=$("#auth-message"),submit=$(".auth-submit"),toast=$("#toast");
-let mode="login",currentUser=null,profile=null,tests=[],results=[],studyTabs=[],toastTimer,activeFilter="all",onboardStep=0,draft={name:"",exam:"",level:""};
-const SHEETS_API_URL="/api/sheets";
-function showToast(t){toast.textContent=t;toast.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove("show"),6500)}
-function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function profileKey(uid){return "easygame-profile-"+uid}
-function getSavedProfile(user){try{return JSON.parse(localStorage.getItem(profileKey(user.uid))||"null")}catch{return null}}
-function saveProfile(user,p){localStorage.setItem(profileKey(user.uid),JSON.stringify(p))}
-function setMode(next){mode=next;$$(".auth-tab").forEach(t=>t.classList.toggle("active",t.dataset.mode===mode));submit.innerHTML=mode==="login"?"Sign in <span>↗</span>":"Create account <span>↗</span>";$("#auth-password").autocomplete=mode==="login"?"current-password":"new-password";message.textContent=""}
-function openAuth(next="login"){setMode(next);modal.classList.remove("hidden");document.body.classList.add("modal-open")}
-function closeAuth(){modal.classList.add("hidden");document.body.classList.remove("modal-open");message.textContent=""}
-$("#auth-open").addEventListener("click",()=>currentUser?showDashboard():openAuth("login"));
-$("#hero-start").addEventListener("click",()=>openAuth("signup"));$("#cta-signup").addEventListener("click",()=>openAuth("signup"));
-$$("[data-close]").forEach(x=>x.addEventListener("click",closeAuth));$$(".auth-tab").forEach(t=>t.addEventListener("click",()=>setMode(t.dataset.mode)));
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.classList.contains("hidden"))closeAuth()});
-form.addEventListener("submit",async e=>{e.preventDefault();const email=$("#auth-email").value.trim(),password=$("#auth-password").value;submit.disabled=true;submit.textContent=mode==="login"?"Signing in…":"Creating account…";message.textContent="";
-try{if(mode==="login")await signInWithEmailAndPassword(auth,email,password);else await createUserWithEmailAndPassword(auth,email,password);closeAuth();}catch(err){const map={"auth/invalid-credential":"Email or password is incorrect.","auth/email-already-in-use":"An account already exists with this email.","auth/weak-password":"Choose a stronger password (at least 6 characters).","auth/invalid-email":"Enter a valid email address.","auth/too-many-requests":"Too many attempts. Try again later."};message.textContent=map[err.code]||err.message}finally{submit.disabled=false;submit.innerHTML=mode==="login"?"Sign in <span>↗</span>":"Create account <span>↗</span>"}});
-function showOnboarding(){onboardStep=0;draft={name:profile?.name||currentUser.displayName||"",exam:profile?.exam||"",level:profile?.level||""};renderOnboarding();$("#onboarding-modal").classList.remove("hidden");document.body.classList.add("modal-open")}
-function renderOnboarding(){const step=$("#onboarding-step"),fill=$("#step-fill"),back=$("#step-back"),next=$("#step-next");fill.style.width=((onboardStep+1)/3*100)+"%";back.classList.toggle("hidden",onboardStep===0);next.innerHTML=onboardStep===2?"Finish setup <span>✓</span>":"Continue <span>↗</span>";$("#onboarding-error").textContent="";
-if(onboardStep===0){step.innerHTML='<h2>What should we<br>call you?</h2><p class="modal-sub">Your name will appear on your personal dashboard.</p><label for="student-name">Your full name</label><input id="student-name" maxlength="50" placeholder="Enter your name" value="'+escapeHtml(draft.name)+'" autocomplete="name">'}
-if(onboardStep===1){step.innerHTML='<h2>Which exam are<br>you targeting?</h2><p class="modal-sub">We will personalise your study space.</p><div class="choice-grid"><button class="choice-card '+(draft.exam==="JEE"?"selected":"")+'" data-choice="exam" data-value="JEE"><span class="choice-symbol">∑</span><b>JEE</b><small>Engineering</small></button><button class="choice-card '+(draft.exam==="NEET"?"selected":"")+'" data-choice="exam" data-value="NEET"><span class="choice-symbol">＋</span><b>NEET</b><small>Medical</small></button></div>'}
-if(onboardStep===2){step.innerHTML='<h2>Which stage are<br>you in?</h2><p class="modal-sub">Choose your current preparation level.</p><div class="choice-grid level-grid"><button class="choice-card '+(draft.level==="Class 11"?"selected":"")+'" data-choice="level" data-value="Class 11"><b>Class 11th</b><small>Building foundations</small></button><button class="choice-card '+(draft.level==="Class 12"?"selected":"")+'" data-choice="level" data-value="Class 12"><b>Class 12th</b><small>Board + entrance prep</small></button><button class="choice-card '+(draft.level==="Dropper"?"selected":"")+'" data-choice="level" data-value="Dropper"><b>Dropper</b><small>Focused repeat year</small></button></div>'}
-$$("[data-choice]").forEach(b=>b.addEventListener("click",()=>{draft[b.dataset.choice]=b.dataset.value;renderOnboarding()}))}
-$("#step-back").addEventListener("click",()=>{if(onboardStep>0){onboardStep--;renderOnboarding()}});
-$("#step-next").addEventListener("click",async()=>{if(onboardStep===0){draft.name=$("#student-name").value.trim();if(draft.name.length<2){$("#onboarding-error").textContent="Please enter a name with at least 2 characters.";return}}if(onboardStep===1&&!draft.exam){$("#onboarding-error").textContent="Please select JEE or NEET.";return}if(onboardStep===2){if(!draft.level){$("#onboarding-error").textContent="Please select your class.";return}const b=$("#step-next");b.disabled=true;b.textContent="Saving…";try{await updateProfile(currentUser,{displayName:draft.name});profile={...draft};saveProfile(currentUser,profile);$("#onboarding-modal").classList.add("hidden");document.body.classList.remove("modal-open");showDashboard();loadDashboardData();renderStudyMenu()}catch(e){$("#onboarding-error").textContent=e.message}finally{b.disabled=false}return}onboardStep++;renderOnboarding()});
-function setDashboardView(view){$$(".nav-item[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));$$(".dash-view").forEach(v=>v.classList.add("hidden"));$("#view-"+view).classList.remove("hidden");}
-function showDashboard(){if(!currentUser)return;$("#public-home").classList.add("hidden");$("footer").classList.add("hidden");$("#dashboard").classList.remove("hidden");$("#auth-open").textContent="Dashboard";profile=getSavedProfile(currentUser)||{name:currentUser.displayName||"Student",exam:"JEE",level:"Class 11"};const name=profile.name||currentUser.displayName||"Student";$("#side-name").textContent=name;$("#side-track").textContent=(profile.exam||"").toUpperCase()+" · "+(profile.level||"");$("#side-avatar").textContent=name.charAt(0).toUpperCase();$("#top-avatar").textContent=name.charAt(0).toUpperCase();$("#dash-greeting").textContent="Welcome back, "+name.split(" ")[0]+"!";$("#today-label").textContent=new Intl.DateTimeFormat("en-IN",{weekday:"short",day:"numeric",month:"short"}).format(new Date());setDashboardView("overview");}
-function showHome(){currentUser=null;$("#dashboard").classList.add("hidden");$("#public-home").classList.remove("hidden");$("footer").classList.remove("hidden");$("#auth-open").textContent="Sign in";$("#auth-open").onclick=()=>openAuth("login")}
-$$(".nav-item[data-view]").forEach(b=>b.addEventListener("click",()=>setDashboardView(b.dataset.view)));
-$$("[data-go]").forEach(b=>b.addEventListener("click",()=>setDashboardView(b.dataset.go)));
-$("#signout").addEventListener("click",()=>signOut(auth));$("#edit-profile").addEventListener("click",()=>showOnboarding());
-$("#sheets-diagnose").addEventListener("click",async()=>{const b=$("#sheets-diagnose"),box=$("#sheets-health");if(!currentUser)return; b.disabled=true;b.textContent="Checking…";box.classList.remove("hidden");box.textContent="Checking Firebase session, Cloudflare secret and Google Sheets access…";try{const token=await currentUser.getIdToken(true),d=await callSheetsApi({action:"diagnose"},token);box.textContent="Connected ✓ Spreadsheet: "+d.spreadsheetTitle+" · Service account: "+d.serviceAccountEmail+" · Tabs: "+d.tabs.join(", ");box.classList.add("healthy");}catch(e){box.textContent="Connection failed: "+(e.message||"Unknown error");box.classList.remove("healthy");}finally{b.disabled=false;b.textContent="Check Sheets connection"}});
-async function callSheetsApi(params,token){const q=new URLSearchParams(params);const response=await fetch("/api/sheets?"+q.toString(),{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store"});let data;try{data=await response.json()}catch{throw new Error("Sheets API returned an invalid response. Please retry after deployment.")}if(!response.ok||!data.ok)throw new Error(data.error||"Unable to load Google Sheets data.");return data}
-const norm=s=>String(s??"").toLowerCase().replace(/[^a-z0-9]/g,"");
-function col(row,keys){const headers=row.__headers||[];for(const k of keys){const i=headers.findIndex(h=>norm(h)===norm(k));if(i>=0)return row.values[i]??""}return ""}
-function parseRows(data){const values=data?.values||[];if(values.length<2)return[];const headers=values[0].map(v=>String(v).trim());return values.slice(1).filter(r=>r.some(x=>String(x??"").trim())).map(r=>({values:r,__headers:headers}))}
-function dateVal(v){if(!v)return null;const d=new Date(v);return Number.isNaN(d.getTime())?null:d}
-function scopeRows(rows,isResult=false){if(!rows.length)return rows;const headers=rows[0].__headers||[];const emailIndex=headers.findIndex(h=>norm(h)==="email"||norm(h)==="studentemail");if(isResult){if(emailIndex<0)return[];return rows.filter(r=>String(r.values[emailIndex]||"").trim().toLowerCase()===String(currentUser?.email||"").trim().toLowerCase())}const examIndex=headers.findIndex(h=>norm(h)==="exam"||norm(h)==="course");const classIndex=headers.findIndex(h=>["class","level","studentclass"].includes(norm(h)));return rows.filter(r=>(examIndex<0||!r.values[examIndex]||norm(r.values[examIndex])===norm(profile?.exam))&&(classIndex<0||!r.values[classIndex]||norm(r.values[classIndex])===norm(profile?.level)))}
-function testStatus(t){const raw=norm(col(t,["Status","Test Status"]));if(["completed","closed","ended","resultdeclared"].includes(raw))return"completed";if(["live","active","ongoing"].includes(raw))return"live";const start=dateVal(col(t,["Start DateTime","Start Time","Start","Date","Test Date"])),end=dateVal(col(t,["End DateTime","End Time","End"])),now=new Date();if(start&&end){if(now>=start&&now<=end)return"live";if(now<start)return"upcoming";return"completed"}if(start&&now<start)return"upcoming";return raw==="upcoming"?"upcoming":"upcoming"}
-function testTitle(t){return col(t,["Test Name","Title","Name","Test"])||"Practice test"}
-function testCard(t){const status=testStatus(t),start=col(t,["Start DateTime","Start Time","Start","Date","Test Date"]),duration=col(t,["Duration","Duration (mins)","Time"]),subject=col(t,["Subject","Subjects","Topic"]),desc=col(t,["Description","Instructions"]);return '<article class="test-card"><div class="test-card-top"><span class="status-pill '+status+'">'+(status==="live"?"● LIVE":status==="upcoming"?"UPCOMING":"COMPLETED")+'</span><span class="test-duration">'+escapeHtml(duration?duration+" min":"Test")+'</span></div><h3>'+escapeHtml(testTitle(t))+'</h3><p>'+escapeHtml(subject||desc||"Test for "+(profile?.exam||"your preparation"))+'</p><div class="test-card-foot"><span>'+escapeHtml(start||"Schedule to be announced")+'</span>'+(status==="live"?'<span class="test-action">Start test ↗</span>':status==="upcoming"?'<span class="test-action muted-action">Coming soon</span>':'<span class="test-action muted-action">View details</span>')+'</div></article>'}
-function resultCard(r){const title=col(r,["Test Name","Test","Title","Name"])||"Test result",score=col(r,["Score","Marks","Obtained Marks"]),total=col(r,["Total Marks","Maximum Marks","Max Marks","Out Of"]),date=col(r,["Date","Test Date","Submitted At","Attempt Date"]),percent=col(r,["Percentage","Percent"]),rank=col(r,["Rank","AIR"]);return '<article class="result-row"><div class="result-medal">✓</div><div class="result-info"><b>'+escapeHtml(title)+'</b><small>'+escapeHtml(date||"Completed")+'</small></div><div class="result-score"><b>'+escapeHtml(score?score+(total?"/"+total:""):(percent?percent+"%":"—"))+'</b><small>'+(rank?"Rank "+escapeHtml(rank):"Score")+'</small></div></article>'}
-function empty(msg){return '<div class="empty-state"><span>✦</span><b>'+escapeHtml(msg)+'</b><small>When new data is added to your Google Sheet, it will appear here.</small></div>'}
-function renderTests(){const filtered=tests.filter(t=>activeFilter==="all"||testStatus(t)===activeFilter);$("#all-tests").innerHTML=filtered.length?filtered.map(testCard).join(""):empty("No "+(activeFilter==="all"?"tests":activeFilter+" tests")+" found.");}
-function renderResults(){const html=results.length?results.map(resultCard).join(""):empty("No results yet.");$("#all-results").innerHTML=html;$("#overview-results").innerHTML=results.length?results.slice(0,3).map(resultCard).join(""):empty("Your results will appear here.");}
-function renderDashboardData(){const live=tests.filter(t=>testStatus(t)==="live"),upcoming=tests.filter(t=>testStatus(t)==="upcoming");$("#stat-total").textContent=tests.length;$("#stat-live").textContent=live.length;$("#stat-attempted").textContent=results.length;const nums=results.map(r=>{const p=Number(String(col(r,["Percentage","Percent"])).replace("%",""));if(Number.isFinite(p)&&p>0)return p;const s=Number(col(r,["Score","Marks","Obtained Marks"])),m=Number(col(r,["Total Marks","Maximum Marks","Max Marks","Out Of"]));return m>0?s/m*100:NaN}).filter(Number.isFinite);$("#stat-average").textContent=nums.length?(nums.reduce((a,b)=>a+b,0)/nums.length).toFixed(1)+"%":"—";$("#test-count").textContent=live.length;$("#overview-live").innerHTML=live.length?live.slice(0,2).map(testCard).join(""):empty("No live tests right now.");$("#overview-upcoming").innerHTML=upcoming.length?upcoming.slice(0,2).map(testCard).join(""):empty("No upcoming tests.");renderTests();renderResults()}
-async function loadDashboardData(){if(!currentUser)return;["#overview-live","#overview-upcoming","#overview-results","#all-tests","#all-results"].forEach(s=>$(s).innerHTML='<div class="loading-state">Loading from Google Sheets…</div>');try{const token=await currentUser.getIdToken(true);let tabs=await callSheetsApi({action:"tabs"},token);studyTabs=tabs.tabs||[];let testTab=studyTabs.find(n=>norm(n)==="tests"),resultTab=studyTabs.find(n=>norm(n)==="results");if(!testTab||!resultTab){showToast("Setting up your Google Sheets tables automatically…");const setup=await callSheetsApi({action:"setup"},token);tabs={tabs:setup.tabs||[]};studyTabs=tabs.tabs;testTab=studyTabs.find(n=>norm(n)==="tests");resultTab=studyTabs.find(n=>norm(n)==="results");if(setup.created?.length)showToast("Created "+setup.created.join(" and ")+" tabs with headings. You can now add your data in Google Sheets.");}if(!testTab||!resultTab)throw new Error("Could not find/create Tests and Results tabs. Check that the service-account email has Editor access and redeploy.");const [td,rd]=await Promise.all([callSheetsApi({tab:testTab},token),callSheetsApi({tab:resultTab},token)]);tests=scopeRows(parseRows(td),false);results=scopeRows(parseRows(rd),true);renderDashboardData();if(parseRows(rd).length&&!results.length)showToast("Results tab needs an Email column and rows matching the signed-in student email.");}catch(e){const msg=e.message||"Could not load dashboard data.";["#overview-live","#overview-upcoming","#overview-results","#all-tests","#all-results"].forEach(s=>$(s).innerHTML=empty(msg));showToast(msg)}}
-$$(".filter-tab").forEach(b=>b.addEventListener("click",()=>{activeFilter=b.dataset.filter;$$(".filter-tab").forEach(x=>x.classList.toggle("active",x===b));renderTests()}));
-function renderStudyMenu(){const tracks=[profile?.exam,profile?.level].filter(Boolean);$("#study-tracks").innerHTML=[...new Set(tracks)].map(t=>'<button class="study-track-card" data-study="'+escapeHtml(t)+'"><b>'+escapeHtml(t)+'</b><span>Open study material ↗</span></button>').join("");$$("[data-study]").forEach(b=>b.addEventListener("click",()=>loadStudy(b.dataset.study)))}
-async function loadStudy(track){try{const token=await currentUser.getIdToken(),tabs=await callSheetsApi({action:"tabs"},token),n=tabs.tabs.find(x=>norm(x).includes(norm(track)));if(!n)throw new Error("No sheet tab found for "+track);const d=await callSheetsApi({tab:n},token),rows=d.values||[],headers=rows[0]||[];$("#study-content").innerHTML=rows.length>1?'<div class="learning-head"><h2>'+escapeHtml(track)+'</h2><p>'+ (rows.length-1)+' study records</p></div><div class="sheet-table-wrap"><table class="sheet-table"><thead><tr>'+headers.map(h=>'<th>'+escapeHtml(h)+'</th>').join("")+'</tr></thead><tbody>'+rows.slice(1).map(r=>'<tr>'+headers.map((_,i)=>'<td>'+escapeHtml(r[i]??"")+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>':empty("No study content available yet.")}catch(e){$("#study-content").innerHTML=empty(e.message)}}
-onAuthStateChanged(auth,user=>{currentUser=user;if(user){const saved=getSavedProfile(user);if(!saved||!saved.name||!saved.exam||!saved.level){$("#public-home").classList.add("hidden");showOnboarding()}else{profile=saved;showDashboard();loadDashboardData();renderStudyMenu()}$("#auth-open").textContent="Dashboard";$("#auth-open").onclick=showDashboard;$(".status-text").textContent=user.email||"Signed in"}else{showHome();$(".status-text").textContent="Your learning space"}});
-$("#edit-profile").addEventListener("click",()=>{showOnboarding()});
-$$(".nav-item[data-view]").forEach(b=>b.addEventListener("click",()=>{setDashboardView(b.dataset.view);if(b.dataset.view==="study")renderStudyMenu()}));
+import { renderHome } from "./features/public/home.js";
+import { renderLogin, renderSignup, renderReset } from "./features/auth/pages.js";
+import { renderOnboarding } from "./features/auth/onboarding.js";
+import { renderDashboard } from "./features/student/dashboard.js";
+import { renderBatches, renderBatch, renderSeries, renderLectures, renderExplore } from "./features/student/library.js";
+import { renderWatch } from "./features/student/watch.js";
+import { renderTests, renderTestDetail, renderTestRun, renderResults, renderResultDetail } from "./features/student/assessment.js";
+import { renderLeaderboard, renderAchievements } from "./features/student/gamification.js";
+import { renderProfile, renderSettings, renderRedeem, renderNotifications, renderFeedback } from "./features/student/account.js";
+import { renderAdminOverview } from "./features/admin/overview.js";
+import { renderAdminStudents } from "./features/admin/students.js";
+import { renderAdminContent } from "./features/admin/contentManager.js";
+import { renderAdminYoutube } from "./features/admin/youtube.js";
+import { renderAdminTests, renderAdminQuestions, renderAdminResults } from "./features/admin/assessment.js";
+import { renderAdminFeedback } from "./features/admin/feedback.js";
+import { renderAdminAdmins, renderAdminAudit, renderAdminSettings, renderAdminDiagnostics } from "./features/admin/governance.js";
+
+initTheme();
+
+const routes = [
+  { path: "/", layout: "public", title: "Home", render: () => renderHome() },
+  { path: "/login", layout: "auth", title: "Sign in", render: ctx => renderLogin(ctx) },
+  { path: "/signup", layout: "auth", title: "Create account", render: ctx => renderSignup(ctx) },
+  { path: "/reset", layout: "auth", title: "Reset password", render: () => renderReset() },
+  { path: "/onboarding", layout: "bare", title: "Set up your profile", render: () => renderOnboarding() },
+
+  { path: "/dashboard", layout: "app", title: "Dashboard", render: () => renderDashboard() },
+  { path: "/explore", layout: "app", title: "Explore", render: ctx => renderExplore(ctx) },
+  { path: "/batches", layout: "app", title: "My Batches", render: ctx => renderBatches(ctx) },
+  { path: "/batches/:id", layout: "app", title: "Batch", render: ctx => renderBatch(ctx) },
+  { path: "/series/:id", layout: "app", title: "Lecture series", render: ctx => renderSeries(ctx) },
+  { path: "/lectures", layout: "app", title: "Lectures", render: ctx => renderLectures(ctx) },
+  { path: "/lecture/:id", layout: "app", title: "Lecture", render: ctx => renderWatch(ctx) },
+  { path: "/tests", layout: "app", title: "Tests", render: ctx => renderTests(ctx) },
+  { path: "/tests/:id", layout: "app", title: "Test", render: ctx => renderTestDetail(ctx) },
+  { path: "/tests/:id/run", layout: "app", title: "Test in progress", render: ctx => renderTestRun(ctx) },
+  { path: "/results", layout: "app", title: "Results", render: ctx => renderResults(ctx) },
+  { path: "/results/:id", layout: "app", title: "Result", render: ctx => renderResultDetail(ctx) },
+  { path: "/leaderboard", layout: "app", title: "Leaderboard", render: ctx => renderLeaderboard(ctx) },
+  { path: "/achievements", layout: "app", title: "Achievements", render: () => renderAchievements() },
+  { path: "/notifications", layout: "app", title: "Notifications", render: ctx => renderNotifications(ctx) },
+  { path: "/profile", layout: "app", title: "My Profile", render: () => renderProfile() },
+  { path: "/feedback", layout: "app", title: "Feedback", render: ctx => renderFeedback(ctx) },
+  { path: "/settings", layout: "app", title: "Settings", render: () => renderSettings() },
+  { path: "/redeem", layout: "app", title: "Redeem code", render: () => renderRedeem() },
+
+  { path: "/admin", layout: "admin", title: "Admin Overview", render: ctx => renderAdminOverview(ctx) },
+  { path: "/admin/students", layout: "admin", title: "Students", render: ctx => renderAdminStudents(ctx) },
+  { path: "/admin/:section", layout: "admin", title: "Admin", render: ctx => adminSection(ctx) }
+];
+
+const ADMIN_SECTIONS = {
+  overview: ctx => renderAdminOverview(ctx),
+  students: ctx => renderAdminStudents(ctx),
+  batches: ctx => renderAdminContent(ctx, "batches"),
+  series: ctx => renderAdminContent(ctx, "series"),
+  lectures: ctx => renderAdminContent(ctx, "lectures"),
+  youtube: ctx => renderAdminYoutube(ctx),
+  tests: ctx => renderAdminTests(ctx),
+  questions: ctx => renderAdminQuestions(ctx),
+  results: ctx => renderAdminResults(ctx),
+  banners: ctx => renderAdminContent(ctx, "banners"),
+  notifications: ctx => renderAdminContent(ctx, "notifications"),
+  feedback: ctx => renderAdminFeedback(ctx),
+  codes: ctx => renderAdminContent(ctx, "codes"),
+  analytics: ctx => renderAdminOverview({ ...ctx, analyticsOnly: true }),
+  admins: ctx => renderAdminAdmins(ctx),
+  permissions: ctx => renderAdminSettings({ ...ctx, query: { ...(ctx.query || {}), tab: "presets" } }),
+  audit: ctx => renderAdminAudit(ctx),
+  settings: ctx => renderAdminSettings(ctx),
+  diagnostics: ctx => renderAdminDiagnostics(ctx)
+};
+
+function adminSection(ctx) {
+  const id = ctx.params.section;
+  const renderer = ADMIN_SECTIONS[id];
+  if (!renderer) {
+    return h("div", { class: "content-narrow" },
+      h("div", { class: "empty", style: "margin-top:60px" },
+        h("div", { class: "empty-icon" }, "?"),
+        h("b", { text: "Unknown admin section" }),
+        h("p", { text: `There is no admin page called "${id}".` }),
+        h("a", { class: "btn btn-primary", href: "/admin" }, "Back to overview")
+      )
+    );
+  }
+  const allowed = (state.session?.adminSections || []).some(s => s.id === id);
+  if (!allowed) {
+    return h("div", { class: "content-narrow" },
+      h("div", { class: "empty empty-error", style: "margin-top:60px" },
+        h("div", { class: "empty-icon" }, "!"),
+        h("b", { text: "You do not have access to this section" }),
+        h("p", { text: "Ask the Super Admin to grant you the related permission." }),
+        h("a", { class: "btn btn-soft", href: "/admin" }, "Back to overview")
+      )
+    );
+  }
+  return renderer(ctx);
+}
+
+registerRoutes(routes);
+setAppRoot(document.getElementById("app"));
+setShellFactory("public", createPublicShell);
+setShellFactory("auth", createAuthShell);
+setShellFactory("app", createAppShell);
+setShellFactory("admin", createAdminShell);
+setShellFactory("bare", createBareShell);
+
+/** Route guards — navigation only. The server re-checks every permission. */
+function guard(route) {
+  const signedIn = Boolean(state.user);
+  const needsAuth = ["app", "admin", "bare"].includes(route.layout);
+
+  if (needsAuth && !signedIn) {
+    const next = encodeURIComponent(location.pathname + location.search);
+    return `/login?next=${next}`;
+  }
+  if (signedIn && route.layout === "auth") return "/dashboard";
+  if (signedIn && route.path === "/") return "/dashboard";
+  if (route.layout === "app" && signedIn && !state.session?.profile?.onboarded) return "/onboarding";
+  if (route.layout === "bare" && signedIn && state.session?.profile?.onboarded && route.path === "/onboarding") return null;
+  if (route.layout === "admin" && signedIn && !state.session?.isAdmin) {
+    toast.error("Administrator access required.");
+    return "/dashboard";
+  }
+  return null;
+}
+
+setRouteGuard(route => guard(route));
+
+async function boot() {
+  const root = document.getElementById("app");
+  try {
+    await new Promise(resolve => {
+      let settled = false;
+      observeAuth(async user => {
+        if (settled) { await onAuthChange(user); return; }
+        settled = true;
+        await onAuthChange(user, { initial: true });
+        resolve();
+      });
+      // Safety net: never leave the boot screen if the SDK cannot reach Firebase.
+      setTimeout(() => { if (!settled) { settled = true; resolve(); } }, 9000);
+    });
+  } catch (error) {
+    console.error("Boot failed", error);
+    root?.replaceChildren(h("div", { class: "alert alert-danger", style: "margin:40px auto;max-width:620px" },
+      h("div", null, h("b", { text: "EasyGame could not start" }),
+        h("div", { text: error.message || "Unknown error." }))));
+  }
+  startRouter();
+}
+
+async function onAuthChange(user, { initial = false } = {}) {
+  if (user) {
+    try {
+      await loadSession();
+    } catch (error) {
+      clearSession();
+      if (!isAuthError(error)) {
+        toast.error(error.message || "Could not reach the EasyGame API.", { title: "Backend unavailable", duration: 9000 });
+      }
+    }
+  } else {
+    clearSession();
+  }
+  if (!initial) await render();
+}
+
+boot();

@@ -1,0 +1,109 @@
+/* ==========================================================================
+   EasyGame design tokens — dark is the default, light is opt-in.
+   ========================================================================== */
+:root {
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Space Grotesk", var(--font-sans);
+
+  /* Surfaces */
+  --bg: #080b15;
+  --bg-soft: #0b0f1d;
+  --surface: #10152a;
+  --surface-2: #151b33;
+  --surface-3: #1b2240;
+  --glass: rgba(18, 23, 44, 0.72);
+  --overlay: rgba(4, 6, 14, 0.72);
+
+  /* Lines + text */
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --text: #eef0ff;
+  --text-soft: #c6cbe4;
+  --muted: #96a0c2;
+  --faint: #6c759a;
+
+  /* Brand */
+  --violet: #8b5cf6;
+  --purple: #a78bfa;
+  --indigo: #6366f1;
+  --cyan: #22d3ee;
+  --mint: #34d399;
+  --amber: #fbbf24;
+  --rose: #fb7185;
+
+  --accent: var(--violet);
+  --accent-2: var(--cyan);
+  --gradient-brand: linear-gradient(135deg, #8b5cf6 0%, #6366f1 45%, #22d3ee 100%);
+  --gradient-soft: linear-gradient(135deg, rgba(139, 92, 246, .16), rgba(34, 211, 238, .10));
+  --gradient-text: linear-gradient(100deg, #c4b5fd 0%, #a78bfa 40%, #67e8f9 100%);
+
+  /* Feedback */
+  --success: #34d399;
+  --warning: #fbbf24;
+  --danger: #fb7185;
+  --info: #60a5fa;
+
+  /* Shape + depth */
+  --r-xs: 8px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 18px;
+  --r-xl: 24px;
+  --r-pill: 999px;
+
+  --shadow-sm: 0 1px 2px rgba(2, 4, 12, .5);
+  --shadow-md: 0 8px 24px -12px rgba(2, 4, 12, .8);
+  --shadow-lg: 0 24px 60px -24px rgba(2, 4, 12, .9);
+  --glow-accent: 0 0 0 1px rgba(139, 92, 246, .35), 0 12px 40px -18px rgba(139, 92, 246, .7);
+
+  /* Layout */
+  --sidebar-w: 264px;
+  --topbar-h: 68px;
+  --content-max: 1240px;
+  --gutter: clamp(16px, 2.6vw, 32px);
+
+  /* Motion */
+  --ease: cubic-bezier(.22, .61, .36, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --dur-1: 140ms;
+  --dur-2: 240ms;
+  --dur-3: 420ms;
+
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #f6f7fc;
+  --bg-soft: #eef1fa;
+  --surface: #ffffff;
+  --surface-2: #f7f8fd;
+  --surface-3: #eef1fa;
+  --glass: rgba(255, 255, 255, 0.78);
+  --overlay: rgba(15, 20, 40, 0.42);
+
+  --line: rgba(15, 20, 45, 0.10);
+  --line-strong: rgba(15, 20, 45, 0.18);
+  --text: #12172c;
+  --text-soft: #333a58;
+  --muted: #5d6685;
+  --faint: #838cad;
+
+  --violet: #7c3aed;
+  --purple: #8b5cf6;
+  --indigo: #4f46e5;
+  --cyan: #0891b2;
+
+  --gradient-soft: linear-gradient(135deg, rgba(124, 58, 237, .10), rgba(8, 145, 178, .08));
+  --gradient-text: linear-gradient(100deg, #6d28d9 0%, #7c3aed 45%, #0891b2 100%);
+
+  --shadow-sm: 0 1px 2px rgba(16, 22, 48, .08);
+  --shadow-md: 0 10px 28px -16px rgba(16, 22, 48, .28);
+  --shadow-lg: 0 30px 70px -30px rgba(16, 22, 48, .35);
+  --glow-accent: 0 0 0 1px rgba(124, 58, 237, .25), 0 12px 34px -18px rgba(124, 58, 237, .45);
+
+  color-scheme: light;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-1: 0ms; --dur-2: 0ms; --dur-3: 0ms; }
+}
