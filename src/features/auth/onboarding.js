@@ -70,6 +70,7 @@ export function renderOnboarding({ query = {} } = {}) {
     stepLabel.textContent = `Step ${step + 1} of ${STEPS.length} · ${STEPS[step]}`;
     back.classList.toggle("hidden", step === 0);
     next.classList.toggle("hidden", step === STEPS.length - 1);
+    next.disabled = false;
 
     if (step === 0) body.append(
       h("span", { class: "eyebrow", text: "Let's set you up" }),
@@ -227,38 +228,12 @@ export function renderOnboarding({ query = {} } = {}) {
       const combined = [goalText.value.trim(), draft.goals].filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(" · ");
       draft.goals = combined.slice(0, 500);
     }
-    busy.value = true;
-    await save();
-    busy.value = false;
-    if (error.textContent) return;
+    // Keep all selections in this in-memory draft. Do not write partial
+    // profile records on each step; the final confirmation saves everything once.
     step++;
     render();
   }
 
-  async function save() {
-    next.disabled = true;
-    next.textContent = "Saving…";
-    try {
-      if (draft.name) await setDisplayName(draft.name);
-      const saved = await api.put("/api/profile", {
-        ...(draft.name ? { name: draft.name } : {}),
-        ...(draft.exam ? { exam: draft.exam } : {}),
-        ...(draft.level ? { level: draft.level } : {}),
-        targetYear: draft.targetYear || undefined,
-        language: draft.language,
-        goals: draft.goals,
-        dailyGoalMinutes: draft.dailyGoalMinutes
-      });
-      if (saved?.profile) patchProfile(saved.profile);
-      if (step === 3) toast.success("Profile saved. Your dashboard is personalised.", { title: "Welcome to EasyGame" });
-    } catch (err) {
-      error.textContent = err.message || "Could not save your profile.";
-    } finally {
-      next.disabled = false;
-      clear(next);
-      next.append(document.createTextNode("Continue "), icon("arrow-right"));
-    }
-  }
 
   async function finish() {
     if (busy.value) return;
@@ -267,32 +242,28 @@ export function renderOnboarding({ query = {} } = {}) {
     if (finishButton) { finishButton.disabled = true; finishButton.textContent = "Opening dashboard…"; }
     error.textContent = "";
     try {
-      // Persist the required fields one final time. The previous step may have
-      // completed its save while the session snapshot was still stale.
-      const saved = await api.put("/api/profile", {
-        ...(draft.name ? { name: draft.name } : {}),
-        ...(draft.exam ? { exam: draft.exam } : {}),
-        ...(draft.level ? { level: draft.level } : {}),
-        targetYear: draft.targetYear || undefined,
-        language: draft.language,
-        goals: draft.goals,
-        dailyGoalMinutes: draft.dailyGoalMinutes
-      });
-      if (saved?.profile) patchProfile(saved.profile);
-      const profile = saved?.profile || getProfile();
-      if (!profile?.onboarded) {
-        const missing = [
-          !profile?.name || profile.name.trim().length < 2 ? "name" : "",
-          !profile?.exam ? "exam" : "",
-          !profile?.level ? "class" : ""
-        ].filter(Boolean);
-        error.textContent = missing.length
-          ? "We couldn't verify your " + missing.join(" and ") + " in your profile. Please go Back and select it again."
-          : "Your profile was saved, but the server has not confirmed setup yet. Please retry once.";
+      if (!draft.name || draft.name.trim().length < 2 || !draft.exam || !draft.level) {
+        error.textContent = "Please check your name, exam and class selection before continuing.";
+        step = !draft.name ? 0 : !draft.exam ? 1 : 2;
+        render();
         return;
       }
-      // Refresh in background after applying the authoritative PUT response.
-      loadSession().catch(err => console.warn("Session refresh after onboarding:", err));
+      // One atomic profile submission after the student confirms the final step.
+      const saved = await api.put("/api/profile", {
+        name: draft.name.trim(),
+        exam: draft.exam,
+        level: draft.level,
+        targetYear: draft.targetYear || "",
+        language: draft.language || "English",
+        goals: draft.goals || "",
+        dailyGoalMinutes: Number(draft.dailyGoalMinutes) || 60
+      });
+      if (!saved?.profile?.onboarded) {
+        throw new Error("Your profile could not be confirmed as complete. Please retry; your selections are still on this screen.");
+      }
+      patchProfile(saved.profile);
+      try { await setDisplayName(draft.name.trim()); } catch (nameError) { console.warn("Firebase display name sync:", nameError); }
+      toast.success("Your complete profile has been saved.", { title: "Welcome to EasyGame" });
       navigate("/dashboard", { replace: true });
     } catch (err) {
       error.textContent = err.message || "Could not save your profile. Please retry.";
