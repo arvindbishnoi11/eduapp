@@ -17,8 +17,13 @@ const STEPS = ["Name", "Exam", "Level", "Preferences", "Done"];
 
 export function renderOnboarding({ query = {} } = {}) {
   const existing = (window.__easygameSession?.profile) || {};
+  // A newly created student row falls back to the email prefix as its name.
+  // Treat that fallback as missing, but keep a real name entered at signup.
+  const emailPrefix = String(existing.email || "").split("@")[0].trim().toLowerCase();
+  const savedName = String(existing.name || "").trim();
+  const profileName = savedName && savedName.toLowerCase() !== emailPrefix ? savedName : "";
   const draft = {
-    name: existing.name || "",
+    name: profileName,
     exam: query.exam || existing.exam || "",
     level: existing.level || "",
     targetYear: existing.targetYear || "",
@@ -26,7 +31,9 @@ export function renderOnboarding({ query = {} } = {}) {
     goals: existing.goals || "",
     dailyGoalMinutes: existing.dailyGoalMinutes || 60
   };
-  let step = 0;
+  // Signup already collects a name. Start at exam selection when that name exists,
+  // so students are never asked for it twice.
+  let step = draft.name ? 1 : 0;
   const busy = { value: false };
 
   const body = h("div", { class: "stack gap-16" });
