@@ -36,12 +36,12 @@ Service-account email:
 1. In Google Cloud Console, revoke/delete the previously exposed service-account key.
 2. Create a replacement service-account key and choose **JSON** as the key type. Keep the downloaded file private.
 3. Ensure **Google Sheets API** is enabled in the service account's Google Cloud project.
-4. Share the spreadsheet with the service-account email above as **Viewer** (read-only access is enough for the current app).
+4. Share the spreadsheet with the service-account email above as **Editor** because EasyGame can create the missing `Tests` and `Results` tabs and write their header rows automatically. Existing tabs and data are not overwritten.
 5. In Cloudflare Pages → Settings → Variables and secrets, add `SHEET_JSON` as an encrypted **Secret** containing the complete service-account JSON. Add it to the Production environment (and Preview too if you test preview deployments).
 6. Redeploy the Pages project so the Pages Function receives the secret.
 7. Ensure the spreadsheet is shared with `examcrack@long-disk-515710-g2.iam.gserviceaccount.com` as Viewer and Google Sheets API is enabled in that service account's Cloud project.
 
-The `/api/sheets` Cloudflare Pages Function checks the Firebase sign-in token before returning spreadsheet data. It reads the spreadsheet ID configured in `functions/api/sheets.js`. The current implementation is read-only; it does not write student attempts or results.
+The `/api/sheets` Cloudflare Pages Function checks the Firebase sign-in token before returning spreadsheet data. It reads the spreadsheet ID configured in `functions/api/sheets.js`. The setup action can create only the fixed `Tests` and `Results` tabs and their header rows. It does not overwrite existing tabs or existing data. Student test attempts/results are not yet written by an exam engine.
 
 ## Cloudflare Pages
 Connect the GitHub repository `arvindbishnoi11/eduapp` to Cloudflare Pages:
@@ -71,9 +71,9 @@ Recommended columns: `Test Name`, `Subject`, `Start DateTime`, `End DateTime`, `
 ### `Results` tab
 Recommended columns: `Test Name`, `Date`, `Score`, `Total Marks`, `Percentage`, `Rank`.
 - Each row appears in the results list and contributes to the dashboard summary where numeric score data is available.
-- Include an `Email` column for every result row. The dashboard only shows rows whose Email matches the signed-in Firebase account; rows without an Email column are hidden. The Apps Script endpoint remains read-only.
+- Include an `Email` column for every result row. The dashboard only shows rows whose Email matches the signed-in Firebase account; rows without an Email column are hidden. The app filters result rows by the signed-in student's Email.
 
-The onboarding flow asks for a display name, JEE/NEET, and Class 11/Class 12/Dropper. The display name is saved to Firebase Authentication; exam/class preferences are currently saved in that browser's local storage, not synced between devices. The dashboard reads the Tests and Results tabs through the Apps Script endpoint. The current app is not yet a test-taking engine and does not submit attempts or calculate server-verified results.
+The onboarding flow asks for a display name, JEE/NEET, and Class 11/Class 12/Dropper. The display name is saved to Firebase Authentication; exam/class preferences are currently saved in that browser's local storage, not synced between devices. The dashboard reads the Tests and Results tabs through the Cloudflare Pages Function. The current app is not yet a test-taking engine and does not submit attempts or calculate server-verified results.
 
 ## Free-tier notes
 Cloudflare Pages, Apps Script, Firebase Authentication and Google Sheets have free quotas/limits, not unlimited capacity. Review the current quotas before a large public launch.
