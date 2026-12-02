@@ -8,7 +8,7 @@ import { h, clear } from "../../core/dom.js";
 import { icon } from "../../core/icons.js";
 import { api } from "../../core/api.js";
 import { setDisplayName } from "../../core/auth.js";
-import { loadSession } from "../../core/store.js";
+import { loadSession, profile as getProfile } from "../../core/store.js";
 import { navigate } from "../../core/router.js";
 import { toast } from "../../core/toast.js";
 import { EXAMS, CLASS_LEVELS, LANGUAGES, GOAL_PRESETS } from "../../config.js";
@@ -16,7 +16,7 @@ import { EXAMS, CLASS_LEVELS, LANGUAGES, GOAL_PRESETS } from "../../config.js";
 const STEPS = ["Name", "Exam", "Level", "Preferences", "Done"];
 
 export function renderOnboarding({ query = {} } = {}) {
-  const existing = (window.__easygameSession?.profile) || {};
+  const existing = getProfile() || window.__easygameSession?.profile || {};
   // A newly created student row falls back to the email prefix as its name.
   // Treat that fallback as missing, but keep a real name entered at signup.
   const emailPrefix = String(existing.email || "").split("@")[0].trim().toLowerCase();
