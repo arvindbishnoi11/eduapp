@@ -130,6 +130,10 @@ export async function ensureStudentRecord(repo, principal) {
     TotalXP: "0", Level: "1", Streak: "0", StudyMinutes: "0", CompletedLectures: "0",
     TestsAttempted: "0", BestScore: "0", Achievements: "[]", Role: "student"
   });
+  // The profile/session handlers read Students again in this same request.
+  // Repo writes are buffered, so flush the first-time row before returning;
+  // otherwise the immediate read incorrectly reports "Student profile not found".
+  await repo.flush();
   return record;
 }
 
