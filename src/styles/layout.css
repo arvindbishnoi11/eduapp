@@ -27,6 +27,18 @@
 }
 .brand-accent { color: var(--purple); }
 
+
+/* Auth form sizing: prevent horizontal clipping on narrow desktop/mobile viewports. */
+.auth-wrap { width: 100%; min-width: 0; box-sizing: border-box; overflow-x: clip; }
+.auth-layout { width: min(100%, 1040px); min-width: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.auth-card { width: min(100%, 440px); min-width: 0; margin-inline: auto; }
+.auth-card .card { width: 100%; min-width: 0; box-sizing: border-box; }
+.auth-form, .auth-form .field { width: 100%; min-width: 0; }
+.auth-form .input { display: block; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+@media (max-width: 900px) {
+  .auth-layout { width: min(100%, 520px); grid-template-columns: minmax(0, 1fr); }
+}
+
 /* ---- auth ---- */
 .auth-wrap { min-height: 100dvh; display: grid; place-items: center; padding: 32px 20px; }
 .auth-card { width: 100%; max-width: 440px; }
