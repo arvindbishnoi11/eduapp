@@ -136,30 +136,37 @@ export async function onRequestGet({ request, env }) {
     if (action === "setup") {
       stage = "sheets_setup";
       const meta = await sheetsFetch(googleToken, "?fields=sheets.properties(sheetId,title)");
-      const existing = new Set((meta.sheets || []).map(s => s.properties.title));
+      const sheetMap = new Map((meta.sheets || []).map(s => [s.properties.title, s.properties.sheetId]));
       const definitions = [
         { title: "Tests", headers: ["Test Name", "Subject", "Start DateTime", "End DateTime", "Duration", "Status", "Description"] },
         { title: "Results", headers: ["Email", "Test Name", "Date", "Score", "Total Marks", "Percentage", "Rank"] }
       ];
-      const missing = definitions.filter(d => !existing.has(d.title));
+      const missing = definitions.filter(d => !sheetMap.has(d.title));
       if (missing.length) {
         await sheetsWrite(googleToken, "batchUpdate", {
           requests: missing.map(d => ({ addSheet: { properties: { title: d.title } } }))
         });
-        const valueData = missing.map(d => ({
-          range: "'" + d.title + "'!A1:" + String.fromCharCode(64 + d.headers.length) + "1",
-          values: [d.headers]
-        }));
+      }
+      const needsHeaders = [];
+      for (const d of definitions) {
+        const headerCheck = await sheetsFetch(googleToken, "values/" + encodeURIComponent("'" + d.title + "'!A1:Z1"));
+        if (!headerCheck.values?.[0]?.some(v => String(v).trim())) needsHeaders.push(d);
+      }
+      if (needsHeaders.length) {
         await sheetsWrite(googleToken, "values:batchUpdate", {
-          valueInputOption: "RAW", data: valueData
+          valueInputOption: "RAW",
+          data: needsHeaders.map(d => ({
+            range: "'" + d.title + "'!A1:" + String.fromCharCode(64 + d.headers.length) + "1",
+            values: [d.headers]
+          }))
         });
       }
       const updated = await sheetsFetch(googleToken, "?fields=sheets.properties.title");
       return Response.json({
         ok: true, created: missing.map(d => d.title),
-        existing: definitions.filter(d => existing.has(d.title)).map(d => d.title),
+        headersAdded: needsHeaders.map(d => d.title),
         tabs: (updated.sheets || []).map(s => s.properties.title),
-        message: missing.length ? "Missing Tests and Results tabs were created with header rows. Existing tabs and data were left unchanged." : "Tests and Results tabs already exist. No existing data was changed."
+        message: "Missing dashboard tabs and blank header rows were created. Existing non-empty rows were left unchanged."
       }, { headers });
     }
     if (action === "diagnose") {
