@@ -118,7 +118,21 @@ async function findAdminRecord(repo, email) {
 export async function ensureStudentRecord(repo, principal) {
   if (!principal?.uid) return null;
   const existing = await repo.findOneBy("Students", "ID", principal.uid);
-  if (existing) return existing;
+  if (existing) {
+    // Repair legacy rows where exam/class/name were saved but the completion
+    // flag was left blank or false by an older onboarding flow.
+    const complete = Boolean(
+      String(existing.Name || principal.displayName || "").trim().length >= 2 &&
+      String(existing.Exam || "").trim() &&
+      String(existing.Class || "").trim()
+    );
+    if (complete && String(existing.Onboarded || "").toLowerCase() !== "true") {
+      const repaired = await repo.put("Students", { ID: principal.uid, Onboarded: "true" });
+      await repo.flush();
+      return repaired;
+    }
+    return existing;
+  }
   const now = new Date().toISOString();
   const record = await repo.put("Students", {
     ID: principal.uid,
@@ -149,7 +163,13 @@ export function studentProfile(row, principal) {
     language: cleanText(source.Language, { max: 30 }) || "English",
     dailyGoalMinutes: Number(source.DailyGoalMinutes) || 60,
     goals: cleanText(source.Goals, { max: 500 }),
-    onboarded: String(source.Onboarded).toLowerCase() === "true" && Boolean(source.Exam && source.Class),
+    // Required saved fields are authoritative; older rows may have a stale
+    // Onboarded flag even though the student completed the required choices.
+    onboarded: Boolean(
+      cleanText(source.Name || principal.displayName || "", { max: 60 }).trim().length >= 2 &&
+      cleanText(source.Exam, { max: 20 }) &&
+      cleanText(source.Class, { max: 20 })
+    ),
     status: String(source.Status || "active").toLowerCase(),
     createdAt: source.CreatedAt || "",
     role: principal.role,
