@@ -9,6 +9,7 @@ import { avatar } from "../core/format-extra.js";
 import { state, profile, stats, levelInfo, session } from "../core/store.js";
 import { toggleTheme, currentTheme } from "../core/theme.js";
 import { signOut } from "../core/auth.js";
+import { navigate } from "../core/router.js";
 import { toast } from "../core/toast.js";
 import { fmtNumber, firstName } from "../core/format.js";
 import { APP_NAME, SUPPORT_EMAIL } from "../config.js";
@@ -50,16 +51,16 @@ export function createPublicShell() {
       ),
       h("div", { class: "row gap-8" },
         themeButton(),
-        h("a", { class: "btn btn-ghost btn-sm", href: "/login" }, "Sign in"),
-        h("a", { class: "btn btn-primary btn-sm", href: "/signup" }, "Get started")
+        h("a", { class: "btn btn-ghost btn-sm", href: "/login", onclick: event => { event.preventDefault(); navigate("/login"); } }, "Sign in"),
+        h("a", { class: "btn btn-primary btn-sm", href: "/signup", onclick: event => { event.preventDefault(); navigate("/signup"); } }, "Get started")
       )
     ),
     main,
     h("footer", { class: "public-footer" },
       h("a", { class: "brand", href: "/" }, h("span", { class: "brand-mark", text: "E" }), h("span", null, "easy", h("span", { class: "brand-accent" }, "game"))),
       h("div", { class: "footer-links" },
-        h("a", { href: "/login" }, "Sign in"),
-        h("a", { href: "/signup" }, "Create account"),
+        h("a", { href: "/login", onclick: event => { event.preventDefault(); navigate("/login"); } }, "Sign in"),
+        h("a", { href: "/signup", onclick: event => { event.preventDefault(); navigate("/signup"); } }, "Create account"),
         h("a", { href: `mailto:${SUPPORT_EMAIL}` }, "Support")
       ),
       h("span", null, `© ${new Date().getFullYear()} ${APP_NAME}. Keep learning.`)
