@@ -26,7 +26,7 @@ async function googleAccessToken(serviceAccount) {
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claim = b64url(JSON.stringify({
     iss: serviceAccount.client_email,
-    scope: "https://www.googleapis.com/auth/spreadsheets.readonly",
+    scope: "https://www.googleapis.com/auth/spreadsheets",
     aud: "https://oauth2.googleapis.com/token",
     iat: now,
     exp: now + 3500
@@ -67,6 +67,22 @@ async function verifyFirebase(idToken, apiKey) {
   }
   return data.users[0];
 }
+
+async function sheetsWrite(token, path, body) {
+  const response = await fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(SHEET_ID) + "/" + path, {
+    method: "POST",
+    headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const data = await readJson(response);
+  if (!response.ok) {
+    const msg = data.error?.message || data.raw || "Google Sheets write failed";
+    const err = new Error("Could not create sheet tables (HTTP " + response.status + "): " + msg + ". Confirm the service account has Editor access and that the SHEET_JSON belongs to that exact account.");
+    err.httpStatus = response.status; throw err;
+  }
+  return data;
+}
+
 async function sheetsFetch(token, path) {
   const response = await fetch("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(SHEET_ID) + "/" + path, {
     headers: { authorization: "Bearer " + token }
@@ -117,6 +133,35 @@ export async function onRequestGet({ request, env }) {
     const googleToken = await googleAccessToken(serviceAccount);
     const url = new URL(request.url);
     const action = url.searchParams.get("action");
+    if (action === "setup") {
+      stage = "sheets_setup";
+      const meta = await sheetsFetch(googleToken, "?fields=sheets.properties(sheetId,title)");
+      const existing = new Set((meta.sheets || []).map(s => s.properties.title));
+      const definitions = [
+        { title: "Tests", headers: ["Test Name", "Subject", "Start DateTime", "End DateTime", "Duration", "Status", "Description"] },
+        { title: "Results", headers: ["Email", "Test Name", "Date", "Score", "Total Marks", "Percentage", "Rank"] }
+      ];
+      const missing = definitions.filter(d => !existing.has(d.title));
+      if (missing.length) {
+        await sheetsWrite(googleToken, "batchUpdate", {
+          requests: missing.map(d => ({ addSheet: { properties: { title: d.title } } }))
+        });
+        const valueData = missing.map(d => ({
+          range: "'" + d.title + "'!A1:" + String.fromCharCode(64 + d.headers.length) + "1",
+          values: [d.headers]
+        }));
+        await sheetsWrite(googleToken, "values:batchUpdate", {
+          valueInputOption: "RAW", data: valueData
+        });
+      }
+      const updated = await sheetsFetch(googleToken, "?fields=sheets.properties.title");
+      return Response.json({
+        ok: true, created: missing.map(d => d.title),
+        existing: definitions.filter(d => existing.has(d.title)).map(d => d.title),
+        tabs: (updated.sheets || []).map(s => s.properties.title),
+        message: missing.length ? "Missing Tests and Results tabs were created with header rows. Existing tabs and data were left unchanged." : "Tests and Results tabs already exist. No existing data was changed."
+      }, { headers });
+    }
     if (action === "diagnose") {
       stage = "diagnose";
       const meta = await sheetsFetch(googleToken, "?fields=spreadsheetId,properties.title,sheets.properties.title");
