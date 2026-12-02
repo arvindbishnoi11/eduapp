@@ -81,7 +81,9 @@ export function initials(name = "") {
 }
 
 export function firstName(name = "") {
-  return String(name).trim().split(/\s+/)[0] || "there";
+  const value = String(name ?? "").trim();
+  if (!value || /^(null|undefined)$/i.test(value)) return "there";
+  return value.split(/\s+/)[0] || "there";
 }
 
 export function pluralize(count, singular, plural = `${singular}s`) {
