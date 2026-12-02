@@ -27,14 +27,15 @@ function buildUrl(path, query) {
 
 async function request(path, { method = "GET", body, query, signal } = {}) {
   const url = buildUrl(path, query);
-  const cacheKey = method === "GET" ? url : "";
+  const token = await idToken();
+  const cacheKey = method === "GET" ? `${url}::${token || "anonymous"}` : "";
   if (cacheKey) {
     const cached = getCache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) return cached.data;
     const active = inflight.get(cacheKey);
     if (active) return active;
   }
-  const operation = performRequest(path, { method, body, query, signal });
+  const operation = performRequest(path, { method, body, query, signal, token });
   if (cacheKey) {
     inflight.set(cacheKey, operation);
     try {
@@ -48,8 +49,8 @@ async function request(path, { method = "GET", body, query, signal } = {}) {
   return operation;
 }
 
-async function performRequest(path, { method = "GET", body, query, signal } = {}) {
-  const token = await idToken();
+async function performRequest(path, { method = "GET", body, query, signal, token: suppliedToken } = {}) {
+  const token = suppliedToken ?? await idToken();
   const headers = { accept: "application/json" };
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers["content-type"] = "application/json";
