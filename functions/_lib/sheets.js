@@ -121,8 +121,12 @@ export function createSheetsClient(token, sheetId) {
     },
     async append(tab, rows) {
       if (!rows.length) return { updates: {} };
-      return request(token, sheetId, `/values/${encodeURIComponent(`'${String(tab).replace(/'/g, "''")}'!A1`)}:append`,
-        { method: "POST", body: { values: rows, valueInputOption: "RAW", insertDataOption: "INSERT_ROWS" } });
+      // values.append accepts valueInputOption and insertDataOption as URL
+      // query parameters. The JSON body schema contains only the row values.
+      const range = encodeURIComponent(`'${String(tab).replace(/'/g, "''")}'!A1`);
+      return request(token, sheetId,
+        `/values/${range}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+        { method: "POST", body: { values: rows } });
     },
     async batchUpdate(data) {
       return request(token, sheetId, ":batchUpdate", { method: "POST", body: data });
