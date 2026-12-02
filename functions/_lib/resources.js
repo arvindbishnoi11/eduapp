@@ -113,11 +113,16 @@ export function resourceFor(name) {
 
 /** Everything a request needs to decide what a student may see. */
 export async function buildAccess(repo, principal) {
-  const studentRow = await repo.findOneBy("Students", "ID", principal.uid);
+  // These independent lookups run concurrently; Repo coalesces duplicate
+  // tab reads and caches results for subsequent requests in the same isolate.
+  const [studentRow, enrollments, redemptions, sessions] = await Promise.all([
+    repo.findOneBy("Students", "ID", principal.uid),
+    principal.uid ? repo.findBy("Enrollments", "StudentUid", principal.uid) : [],
+    principal.uid ? repo.findBy("CodeRedemptions", "StudentUid", principal.uid) : [],
+    principal.uid ? repo.findBy("WatchSessions", "StudentUid", principal.uid) : []
+  ]);
   const profile = studentProfile(studentRow, principal);
-  const enrollments = principal.uid ? await repo.findBy("Enrollments", "StudentUid", principal.uid) : [];
   const enrolledIds = new Set(enrollments.map(e => e.BatchId).filter(Boolean));
-  const redemptions = principal.uid ? await repo.findBy("CodeRedemptions", "StudentUid", principal.uid) : [];
   const redeemedTestIds = new Set();
   if (redemptions.length) {
     const codeIds = new Set(redemptions.map(r => r.CodeId).filter(Boolean));
@@ -126,7 +131,6 @@ export async function buildAccess(repo, principal) {
       if (codeIds.has(code.ID) && code.TestId) redeemedTestIds.add(code.TestId);
     }
   }
-  const sessions = principal.uid ? await repo.findBy("WatchSessions", "StudentUid", principal.uid) : [];
   const sessionByLecture = new Map(sessions.map(s => [s.LectureId, s]));
   const isAdminView = Boolean(principal.isAdmin);
 
