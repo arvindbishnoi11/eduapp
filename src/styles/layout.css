@@ -266,3 +266,27 @@
 .bare { min-height: 100dvh; display: grid; place-items: start center; padding: clamp(24px, 5vw, 56px) 20px; }
 .bare main { width: 100%; }
 .onboarding-card { width: 100%; }
+
+
+/* EasyGame workspace polish: brighter, calmer coaching-app navigation */
+.sidebar {
+  background: color-mix(in srgb, var(--surface) 94%, var(--eg-blue-soft));
+  border-right-color: color-mix(in srgb, var(--eg-blue) 12%, var(--line));
+}
+.sidebar-brand { padding-bottom: 22px; }
+.side-profile { border-radius: 15px; background: var(--surface); box-shadow: 0 4px 16px rgba(18,31,64,.04); }
+.nav-label { letter-spacing: .11em; }
+.nav-item { border-radius: 11px; padding: 11px 12px; }
+.nav-item.active {
+  color: var(--eg-orange);
+  background: linear-gradient(90deg, var(--eg-orange-soft), color-mix(in srgb, var(--eg-orange-soft) 25%, transparent));
+  border-color: color-mix(in srgb, var(--eg-orange) 22%, transparent);
+  font-weight: 700;
+}
+.nav-item.active::before { background: var(--eg-orange); }
+.nav-item.active .nav-count { background: var(--eg-orange); color: white; }
+.topbar { box-shadow: 0 3px 16px rgba(18,31,64,.025); }
+@media (max-width: 1024px) {
+  .sidebar { background: var(--surface); }
+  .mobile-nav .active, .mobile-nav .active svg { color: var(--eg-orange); }
+}
