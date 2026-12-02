@@ -131,8 +131,12 @@ function guard(route) {
   }
   if (signedIn && route.layout === "auth") return "/dashboard";
   if (signedIn && route.path === "/") return "/dashboard";
-  if (route.layout === "app" && signedIn && !state.session?.profile?.onboarded) return "/onboarding";
-  if (route.layout === "bare" && signedIn && state.session?.profile?.onboarded && route.path === "/onboarding") return null;
+  const studentProfile = state.session?.profile;
+  // Redirect only when the server has positively returned an incomplete
+  // profile. A missing/stale session object must not bounce users into the
+  // wizard from every page; let the page show a recoverable API error instead.
+  if (route.layout === "app" && signedIn && studentProfile && studentProfile.onboarded === false) return "/onboarding";
+  if (route.path === "/onboarding" && signedIn && studentProfile?.onboarded === true) return "/dashboard";
   if (route.layout === "admin" && signedIn && !state.session?.isAdmin) {
     toast.error("Administrator access required.");
     return "/dashboard";
