@@ -252,6 +252,14 @@
   --eg-orange-soft: rgba(255,107,53,.10);
   --eg-blue: #3867e8;
   --eg-blue-soft: rgba(56,103,232,.10);
+  --violet: #f06b42;
+  --purple: #ff875b;
+  --indigo: #e6533d;
+  --accent: #f06b42;
+  --accent-2: #3867e8;
+  --gradient-brand: linear-gradient(135deg, #ff875b 0%, #f06b42 52%, #e6533d 100%);
+  --gradient-soft: linear-gradient(135deg, rgba(255,135,91,.14), rgba(56,103,232,.08));
+  --gradient-text: linear-gradient(100deg, #e6533d 0%, #f06b42 45%, #3867e8 100%);
 }
 .content-card, .batch-card, .series-card {
   border-radius: 18px;
