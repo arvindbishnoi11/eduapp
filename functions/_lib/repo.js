@@ -160,6 +160,9 @@ export class Repo {
 
   /** Write every buffered change with as few API calls as possible. */
   async flush() {
+    if (!this.hasPending()) return { touched: [] };
+    // Schema checks are required for writes only, not ordinary reads.
+    await this.ensureSchema();
     const touched = new Set();
     if (this.pendingDeletes.size) {
       const byTab = groupBy([...this.pendingDeletes.values()], d => d.tab);
