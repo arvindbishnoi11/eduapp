@@ -11,3 +11,6 @@ service-account*.json
 # local secrets / tooling
 .dev.vars
 .wrangler/
+
+# local scratch/verification harnesses
+.scratch/

@@ -117,21 +117,37 @@ export function openFormDrawer({ title, subtitle = "", fields, values = {}, subm
     footer: () => [h("button", { class: "btn btn-ghost", type: "button", onclick: () => drawer.close() }, "Cancel"), submit]
   });
 
-  submit.addEventListener("click", async () => {
+  let saving = false;
+  const save = async () => {
+    if (saving) return;
     const problem = form.validate();
-    if (problem) { errorEl.textContent = problem; return; }
+    if (problem) {
+      errorEl.textContent = problem;
+      // Focus the first invalid control so the message is never off-screen.
+      const firstInvalid = form.el.querySelector("[required]:invalid") || form.el.querySelector("input,select,textarea");
+      firstInvalid?.focus?.();
+      return;
+    }
     errorEl.textContent = "";
+    saving = true;
     submit.disabled = true;
     submit.textContent = "Saving…";
     try {
       await onSubmit(form.getValues(), form);
       drawer.close();
     } catch (error) {
-      errorEl.textContent = error.message;
+      errorEl.textContent = error?.message || "Could not save. Please try again.";
+      saving = false;
       submit.disabled = false;
       clear(submit);
       submit.append(document.createTextNode(`${submitLabel} `), icon("check"));
     }
+  };
+  submit.addEventListener("click", save);
+  // Enter inside a single-line field submits the form instead of reloading the page.
+  form.el.addEventListener("submit", event => { event.preventDefault(); save(); });
+  form.el.addEventListener("keydown", event => {
+    if (event.key === "Enter" && event.target?.tagName === "INPUT") { event.preventDefault(); save(); }
   });
 
   return drawer;
@@ -249,6 +265,37 @@ export function adminTablePage({
 
 export function actionButton(label, iconName, onClick, tone = "btn-soft") {
   return h("button", { class: `btn btn-sm ${tone}`, type: "button", onclick: onClick }, icon(iconName, { size: 15 }), label);
+}
+
+/**
+ * Run an async action at most once at a time: disables the button while it runs
+ * and re-enables it on failure. Prevents the double-click / double-POST that
+ * created duplicate batches, tests and notifications (and the duplicate rows an
+ * admin then had to clean up by hand).
+ */
+export function once(button, action) {
+  let running = false;
+  return async (...args) => {
+    if (running) return undefined;
+    running = true;
+    const wasDisabled = button?.disabled;
+    if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); }
+    try {
+      return await action(...args);
+    } finally {
+      running = false;
+      if (button) { button.disabled = Boolean(wasDisabled); button.removeAttribute("aria-busy"); }
+    }
+  };
+}
+
+/** Human-friendly singular for buttons and titles ("Batches" → "Batch"). */
+export function singular(word) {
+  const text = String(word || "").trim();
+  if (/ies$/i.test(text)) return `${text.slice(0, -3)}y`;
+  if (/ches$/i.test(text)) return text.slice(0, -2);
+  if (/s$/i.test(text)) return text.slice(0, -1);
+  return text;
 }
 
 export { can, openModal, toast };

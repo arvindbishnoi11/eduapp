@@ -74,6 +74,37 @@ Only the Super Admin sees **Admin → Admin Management** and **Admin → Permiss
 
 Permission keys are listed in `functions/_lib/rbac.js` (`PERMISSION_CATEGORIES`), grouped as students, batches, lectures, tests, banners, notifications, feedback, codes and analytics.
 
+## 7b. If the admin panel stops responding ("nothing works")
+
+The panel no longer fails silently. When `/api/session` cannot be resolved while
+you are signed in, every admin/app route renders a **recovery screen** that names
+the failing dependency, shows the server's error code and lists the exact fix.
+Nothing is ever "reset" from the browser, and no spreadsheet data is touched.
+
+Check in this order — each item is a real cause seen in practice:
+
+1. **`/api/health`** → `configuration.sheetsSecretConfigured` must be `true`.
+   `false` means `SHEET_JSON` is missing, invalid JSON, or missing
+   `client_email`/`private_key` in the environment that is serving the request
+   (Production **and** Preview are separate sets of variables).
+2. **`SHEET_JSON` is unreplaced or the key was revoked.** `docs/SETUP.md` step 2
+   requires the previously shared service-account key to be deleted. A deleted
+   key makes Google answer `invalid_grant`; add the new JSON and redeploy.
+3. **Sheets API disabled or spreadsheet not shared.** The service-account e-mail
+   (`…iam.gserviceaccount.com`) must be an **Editor** of the spreadsheet, and the
+   Google Sheets API must be enabled in that Google Cloud project.
+4. **Firebase mismatch.** A 401 with "Firebase session verification failed" means
+   the web API key in `src/config.js` does not belong to the project that issued
+   the token, or Email/Password sign-in is disabled, or the site's domain is not
+   an Authorized domain.
+5. **Stale cached bundle.** Hard-reload once (Ctrl/Cmd+Shift+R) after a deploy.
+
+`schema bootstrap is automatic`: missing tabs and missing header columns are
+created on the first write, one tab at a time, and a tab that Google rejects is
+reported in **Admin → System Diagnostics → Sheets schema** without blocking the
+rest. If Google keeps rejecting one tab name, rename that tab and it is picked up
+automatically — you never need to delete or recreate the spreadsheet.
+
 ## 8. Local development
 
 ```bash

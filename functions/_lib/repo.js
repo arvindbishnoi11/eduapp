@@ -70,17 +70,55 @@ export class Repo {
       const missing = plan.addColumns.find(item => item.title === tab)?.missing || [];
       plan.headers[tab] = [...current, ...missing];
     }
-    if (plan.addTabs.length) {
-      await this.client.batchUpdate({ requests: plan.addTabs.map(t => ({ addSheet: { properties: { title: t.title } } })) });
+    // Creating 25 tabs is the very first thing that happens on a fresh
+    // spreadsheet. `addSheet` rejects the WHOLE batch if a single tab name is
+    // unacceptable to Google or already exists (a race with another isolate), so
+    // one bad tab used to abort bootstrap on every request and the app could
+    // never recover without "recreating the database". Add them one by one and
+    // keep going, ignoring only "already exists".
+    plan.failedTabs = [];
+    for (const tab of plan.addTabs) {
+      try {
+        await this.client.batchUpdate({ requests: [{ addSheet: { properties: { title: tab.title } } }] });
+      } catch (error) {
+        const message = String(error?.message || "");
+        if (!/already exists|ALREADY_EXISTS|duplicate/i.test(message)) {
+          plan.failedTabs.push({ title: tab.title, error: message });
+          console.error("Could not create tab", { tab: tab.title, message });
+        }
+      }
     }
-    const headerWrites = [
-      ...plan.addTabs.map(t => ({ range: rowRange(t.title, 1, t.headers.length), values: [t.headers] })),
-      ...plan.addColumns.map(c => ({
-        range: `'${c.title.replace(/'/g, "''")}'!${colLetter(c.offset)}1:${colLetter(c.offset + c.missing.length - 1)}1`,
-        values: [c.missing]
-      }))
-    ];
-    if (headerWrites.length) await this.client.valuesBatchUpdate("RAW", headerWrites);
+    if (plan.failedTabs.length) {
+      // Re-read what really exists so headers are not written for absent tabs.
+      try {
+        const fresh = await this.client.meta("sheets.properties(title)");
+        const freshTitles = (fresh.sheets || []).map(s => s.properties.title);
+        plan.addTabs = plan.addTabs.filter(t => freshTitles.includes(t.title));
+        plan.failedTabs = plan.failedTabs.filter(t => !freshTitles.includes(t.title));
+      } catch { /* keep the original plan */ }
+    }
+    // `addColumns.offset` is the length of the header row that was read *before*
+    // the new tabs were created. createSheets adds a tab with an empty grid, so
+    // the offsets of existing tabs stay valid. Send header writes in two passes
+    // (existing tabs first, brand-new tabs last) and verify the resulting header
+    // row, so a column can never be written into the wrong position and mis-map
+    // every record in that tab.
+    const existingWrites = plan.addColumns.map(c => ({
+      range: `'${c.title.replace(/'/g, "''")}'!${colLetter(c.offset)}1:${colLetter(c.offset + c.missing.length - 1)}1`,
+      values: [c.missing]
+    }));
+    const newTabWrites = plan.addTabs.map(t => ({ range: rowRange(t.title, 1, t.headers.length), values: [t.headers] }));
+    if (existingWrites.length) await this.client.valuesBatchUpdate("RAW", existingWrites);
+    if (newTabWrites.length) await this.client.valuesBatchUpdate("RAW", newTabWrites);
+    if (existingWrites.length) {
+      for (const item of existingWrites) {
+        const tab = item.range.slice(1, item.range.indexOf("'!", 1)).replace(/''/g, "'");
+        try {
+          const header = (await this.client.values(rowRange(tab, 1, 60)))[0] || [];
+          plan.headers[tab] = header.map(h => String(h ?? "").trim());
+        } catch { /* keep the planned header order */ }
+      }
+    }
     this.cache.schema = { at: Date.now(), plan };
     this.cache.rows.clear();
     return plan;
@@ -210,17 +248,21 @@ export class Repo {
     await this.ensureSchema();
     const touched = new Set();
     if (this.pendingDeletes.size) {
-      const byTab = groupBy([...this.pendingDeletes.values()], d => d.tab);
+      const deletes = [...this.pendingDeletes.values()];
+      const byTab = groupBy(deletes, d => d.tab);
       for (const [tab, items] of byTab) {
         await this.client.deleteRows(tab, items.map(i => i.rowIndex));
         touched.add(tab);
       }
       this.pendingDeletes.clear();
-      // Deleting rows shifts indices — re-read before applying updates.
+      // Deleting rows shifts every later row up, so a buffered update (or a
+      // request that deleted one record and edited another) would otherwise be
+      // written to the WRONG row and silently corrupt it. Re-read the affected
+      // tabs and re-resolve each pending update by its ID.
       for (const tab of byTab.keys()) this.cache.rows.delete(tab);
       const stillValid = [];
       for (const upd of this.pendingUpdates.values()) {
-        const fresh = await this.find(upd.tab, upd.values[0]);
+        const fresh = (await this.all(upd.tab)).find(r => r.ID === upd.values[0]);
         if (fresh) stillValid.push({ ...upd, rowIndex: fresh.__row });
       }
       this.pendingUpdates = new Map(stillValid.map(u => [`${u.tab}:${u.values[0]}`, u]));

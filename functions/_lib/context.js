@@ -115,7 +115,16 @@ export async function withApi(first, second, third, fourth) {
 }
 
 async function findAdminRecord(repo, email) {
-  const rows = await repo.all("Admins");
+  let rows = [];
+  try {
+    rows = await repo.all("Admins");
+  } catch (error) {
+    // An unreadable Admins tab must not take the whole API down: the Super Admin
+    // is a server-side constant, so administrators can still sign in and fix the
+    // sheet. Everyone else is simply treated as a non-admin.
+    console.error("Admins lookup failed", { message: error.message });
+    rows = [];
+  }
   return rows.find(r => String(r.Email || "").trim().toLowerCase() === String(email || "").toLowerCase()) || null;
 }
 
