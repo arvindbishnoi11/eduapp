@@ -6,8 +6,8 @@
  * time so they are never bundled into the static frontend.
  */
 
-/** Preserved from the original repository — do not change without Super Admin approval. */
-export const SHEET_ID = "1-h-wDrEhhmH1vi_BXsfvEgWkW6K4uhwzMNOuipm3UZE";
+/** Default spreadsheet supplied for the EasyGame deployment. Override only when intentionally targeting another sheet. */
+export const SHEET_ID = "1tNqp66KgAnnhCRceOPkZubl1C-pMK_olzJkBlKGEnE4";
 
 /** Public Firebase web config (safe to expose — it is not a credential). */
 export const DEFAULT_FIREBASE_API_KEY = "AIzaSyBoeM_QXo4wdcDHN3oTUminCtJF4AFbtk4";

@@ -30,7 +30,7 @@ npm run dev            # full stack locally: wrangler pages dev (Pages Functions
 |---|---|---|
 | `SHEET_JSON` | **yes** | Complete Google service-account JSON (one line). Used to call the Google Sheets API from Pages Functions only. |
 | `YOUTUBE_API_KEY` | no | Optional only: enables bulk playlist/video metadata import. Not needed to add a lecture manually or play embedded YouTube videos. |
-| `SHEET_ID` | no | Overrides the compiled-in spreadsheet ID (`1-h-wDrEhhmH1vi_BXsfvEgWwW6K4uhwzMNOuipm3UZE`). |
+| `SHEET_ID` | no | Overrides the compiled-in spreadsheet ID (`1tNqp66KgAnnhCRceOPkZubl1C-pMK_olzJkBlKGEnE4`). |
 | `SUPER_ADMIN_EMAIL` | no | Overrides the permanent Super Admin e-mail (default `arvindbishnoi@gmail.com`). |
 | `FIREBASE_API_KEY` | no | Overrides the Firebase web API key used for server-side token verification. |
 
