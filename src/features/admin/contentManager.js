@@ -44,7 +44,7 @@ export async function renderAdminContent({ params }, resource) {
   const [batchData, testData, seriesData, studentData] = await Promise.all([
     needsBatches ? api.get("/api/content/batches").catch(() => null) : null,
     resource === "codes" ? api.get("/api/content/tests", { limit: 200 }).catch(() => null) : null,
-    resource === "lectures" ? api.get("/api/content/series").catch(() => null) : null,
+    ["lectures", "codes"].includes(resource) ? api.get("/api/content/series").catch(() => null) : null,
     resource === "notifications" ? api.get("/api/admin/students", { limit: 200 }).catch(() => null) : null
   ]);
   const batches = batchData?.items || [];
@@ -72,9 +72,11 @@ export async function renderAdminContent({ params }, resource) {
         { label: "Window", render: row => row.startDate ? `${fmtDate(row.startDate)}${row.endDate ? ` → ${fmtDate(row.endDate)}` : ""}` : "—" }
       ],
       rowActions: row => [
-        row.status !== "published"
-          ? actionButton("Publish", "check", () => quickUpdate(config.endpoint, row.id, { status: "published" }, refresh), "btn-soft")
-          : actionButton("Unpublish", "eye-off", () => quickUpdate(config.endpoint, row.id, { status: "draft" }, refresh), "btn-ghost"),
+        can("batches.publish")
+          ? row.status !== "published"
+            ? actionButton("Publish", "check", () => quickUpdate(config.endpoint, row.id, { status: "published" }, refresh), "btn-soft")
+            : actionButton("Unpublish", "eye-off", () => quickUpdate(config.endpoint, row.id, { status: "draft" }, refresh), "btn-ghost")
+          : null,
         can("batches.edit") ? actionButton("Edit", "edit", () => openEditor(config, row, refresh)) : null,
         can("batches.delete") ? actionButton("Delete", "trash", () => removeItem(config, row, refresh), "btn-danger") : null
       ],
@@ -113,7 +115,7 @@ export async function renderAdminContent({ params }, resource) {
         { label: "Status", render: row => badge(row.status, statusTone(row.status)) }
       ],
       rowActions: row => [
-        row.status !== "published"
+        row.status !== "published" && can("lectures.publish")
           ? actionButton("Publish", "check", () => quickUpdate("/api/content/series", row.id, { status: "published" }, refresh), "btn-soft")
           : null,
         can("series.manage") ? actionButton("Edit", "edit", () => openEditor(config, row, refresh)) : null,
@@ -158,7 +160,7 @@ export async function renderAdminContent({ params }, resource) {
         { label: "Status", render: row => badge(row.status, statusTone(row.status)) }
       ],
       rowActions: row => [
-        row.status !== "published"
+        row.status !== "published" && can("lectures.publish")
           ? actionButton("Publish", "check", () => quickUpdate("/api/content/lectures", row.id, { status: "published" }, refresh), "btn-soft")
           : null,
         can("lectures.edit") ? actionButton("Edit", "edit", () => openEditor(config, row, refresh)) : null,
