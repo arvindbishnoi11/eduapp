@@ -344,7 +344,9 @@ function questionToRow(q, testId) {
 export async function handleUpdate(ctx, resource, id) {
   const { repo, principal, body } = ctx;
   const def = RESOURCES[resource];
-  if (!can(principal, def.permissions.edit)) throw notFound("Unknown resource.");
+  const statusOnly = body && Object.keys(body).length === 1 && Object.prototype.hasOwnProperty.call(body, "status");
+  const requiredPermission = statusOnly ? (def.permissions.publish || def.permissions.edit) : def.permissions.edit;
+  if (!can(principal, requiredPermission)) throw notFound("Unknown resource.");
   const existing = await repo.find(def.tab, id);
   if (!existing) throw notFound("Record not found.");
   if (resource === "tests" && body && Object.keys(body).length === 1 && body.status) {
