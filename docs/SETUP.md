@@ -13,7 +13,7 @@ Email templates (password reset) can be customised under Authentication → Temp
 
 ## 2. Google Sheets — existing spreadsheet preserved
 
-Spreadsheet ID: `1-h-wDrEhhmH1vi_BXsfvEgWwW6K4uhwzMNOuipm3UZE` (unchanged from the original project).
+Spreadsheet ID: `1tNqp66KgAnnhCRceOPkZubl1C-pMK_olzJkBlKGEnE4` (unchanged from the original project).
 Service account: `examcrack@long-disk-515710-g2.iam.gserviceaccount.com`.
 
 1. **Revoke the previously exposed service-account key** (Google Cloud Console → IAM & Admin → Service Accounts → Keys → delete the old key). It was shared in a chat attachment and must be considered compromised.
