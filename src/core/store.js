@@ -30,6 +30,16 @@ function emit() {
   }
 }
 
+/**
+ * Resolve the server session.
+ *
+ * On failure the Firebase user is deliberately kept: a signed-in administrator
+ * whose backend is misconfigured (missing SHEET_JSON, revoked service account,
+ * Sheets API disabled…) must never be treated as "signed out" — that produced a
+ * silent bounce to /login, so the admin panel looked completely dead and the
+ * only visible advice was "create the database again". `state.error` now carries
+ * the real cause and the router renders a recovery screen for it.
+ */
 export async function loadSession() {
   state.loading = true;
   state.error = null;
@@ -37,18 +47,25 @@ export async function loadSession() {
   try {
     const session = await api.get("/api/session");
     state.session = session;
-    state.user = session.user;
+    state.user = session.user || state.user;
     state.loading = false;
     emit();
     return session;
   } catch (error) {
     state.session = null;
-    state.user = null;
     state.loading = false;
     state.error = error;
     emit();
     throw error;
   }
+}
+
+/** Remember who Firebase says is signed in, before/without a server session. */
+export function setUser(user) {
+  state.user = user
+    ? { uid: user.uid, email: user.email || "", name: user.displayName || "" }
+    : null;
+  emit();
 }
 
 export function clearSession() {

@@ -107,7 +107,11 @@ export async function renderAdminTests() {
 
   async function quick(row, patch) {
     try {
-      await api.put(`/api/content/tests/${row.id}`, { ...patch, title: row.title });
+      // Send ONLY the changed field: the server treats a single-key {status}
+      // update as a publish action, which needs tests.publish rather than
+      // tests.edit. Adding `title` here made publish fail for a manager who was
+      // granted publishing but not editing.
+      await api.put(`/api/content/tests/${row.id}`, patch);
       toast.success(patch.status === "published" ? "Test published." : "Test moved back to draft.");
       await refresh();
     } catch (error) { toast.error(error.message); }

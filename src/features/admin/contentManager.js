@@ -9,7 +9,7 @@ import { api } from "../../core/api.js";
 import { toast } from "../../core/toast.js";
 import { can } from "../../core/store.js";
 import {
-  badge, emptyState, adminTablePage, openFormDrawer, actionButton
+  badge, emptyState, adminTablePage, openFormDrawer, actionButton, singular
 } from "./shared.js";
 import { confirmDialog } from "../../core/modal.js";
 import { fmtDateTime, fmtDate, statusTone } from "../../core/format.js";
@@ -323,7 +323,7 @@ export async function renderAdminContent({ params }, resource) {
     searchPlaceholder: config.searchPlaceholder,
     filters: config.filters,
     actions: can(config.createPermission) || !config.createPermission
-      ? [h("button", { class: "btn btn-primary", type: "button", onclick: () => openEditor(config, null, refresh) }, icon("plus"), `New ${config.title.replace(/s$/, "")}`)]
+      ? [h("button", { class: "btn btn-primary", type: "button", onclick: () => openEditor(config, null, refresh) }, icon("plus"), `New ${singular(config.title)}`)]
       : [],
     columns: [
       ...config.columns,
@@ -369,7 +369,7 @@ function openEditor(config, row, refresh) {
     for (const field of fields) values[field.key] = row[field.key] ?? "";
   }
   openFormDrawer({
-    title: isNew ? `New ${config.title.replace(/s$/, "")}` : `Edit ${config.title.replace(/s$/, "")}`,
+    title: isNew ? `New ${singular(config.title)}` : `Edit ${singular(config.title)}`,
     subtitle: config.subtitle,
     fields,
     values,

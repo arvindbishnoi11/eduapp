@@ -89,22 +89,27 @@ export async function renderAdminAdmins() {
         if (data.role) payload.role = data.role;
         if (data.notes) payload.notes = data.notes;
         const custom = String(data.permissions || "").split(",").map(s => s.trim()).filter(Boolean);
-        if (custom.length) payload.permissions = custom;
-        else if (data.preset) payload.preset = data.preset;
         if (row) {
           payload.id = row.id;
-          if (data.status && data.status !== row.status) payload.action = data.status === "suspended" ? "suspend" : "reactivate";
+          // Only send what actually changed. Sending a preset while merely
+          // renaming an administrator used to overwrite their granted
+          // permissions with the dropdown's default preset.
+          const before = (row.permissions || []).join(",");
+          if (custom.join(",") !== before) payload.permissions = custom;
+          else if (data.preset && data.preset !== row.preset) payload.preset = data.preset;
           // Status changes are separate actions on the server; do them explicitly.
-          if (payload.action) {
-            const { action, ...rest } = payload;
-            await api.put("/api/admin/admins", { id: row.id, ...rest });
-            await api.put("/api/admin/admins", { id: row.id, action });
-          } else {
-            await api.put("/api/admin/admins", payload);
-          }
+          const action = data.status && data.status !== row.status
+            ? (data.status === "suspended" ? "suspend" : "reactivate")
+            : null;
+          const hasChanges = Object.keys(payload).length > 1;
+          if (hasChanges) await api.put("/api/admin/admins", payload);
+          if (action) await api.put("/api/admin/admins", { id: row.id, action });
+          if (!hasChanges && !action) { toast.info("Nothing changed."); return; }
           toast.success("Administrator updated.");
         } else {
           if (!data.email) throw new Error("Email address is required.");
+          if (custom.length) payload.permissions = custom;
+          else if (data.preset) payload.preset = data.preset;
           await api.post("/api/admin/admins", { email: data.email, ...payload });
           toast.success("Administrator added.");
         }

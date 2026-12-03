@@ -1,8 +1,8 @@
 /** Modal + drawer overlays with focus management and Escape handling. */
-import { h, clear } from "./dom.js";
+import { h, clear, frag } from "./dom.js";
 import { icon } from "./icons.js";
 
-const root = () => document.getElementById("modal-root");
+const root = () => document.getElementById("modal-root") || document.body;
 
 let activeStack = [];
 
@@ -13,6 +13,18 @@ export function closeModal() {
 
 export function closeAllModals() {
   while (activeStack.length) closeModal();
+}
+
+/**
+ * Footer/body content may be a single node, an array of nodes — the usual shape
+ * for form drawers — a document fragment, or a factory receiving `close`.
+ * Returns one node (or null) so callers can simply append it.
+ */
+function contentNodes(content, close) {
+  if (content === null || content === undefined || content === false) return null;
+  const resolved = typeof content === "function" ? content(close) : content;
+  const nodes = [].concat(resolved).flat(Infinity).filter(node => node !== null && node !== undefined && node !== false);
+  return nodes.length ? frag(...nodes) : null;
 }
 
 /**
@@ -27,10 +39,20 @@ export function openModal({ title = "", subtitle = "", body = null, footer = nul
     dismissible ? h("button", { class: "modal-close", type: "button", "aria-label": "Close", onclick: () => close() }, icon("x")) : null
   );
   const foot = h("div", { class: "modal-foot" });
-  if (footer) foot.appendChild(typeof footer === "function" ? footer(close) : footer);
+  // Footer/body content may be a node, an array of nodes (the usual shape for
+  // form drawers) or a factory. `appendChild()` throws on arrays, which used to
+  // abort openModal() before the backdrop was mounted — the admin "New" and
+  // "Edit" buttons therefore did nothing at all. Normalise through append().
+  const fill = (target, content) => {
+    const nodes = contentNodes(content, close);
+    if (nodes) target.appendChild(nodes);
+    return Boolean(nodes);
+  };
   card.append(head, bodyEl, foot);
   const backdrop = h("div", { class: "modal-backdrop" }, card);
-  if (body) bodyEl.appendChild(typeof body === "function" ? body(close) : body);
+  const hasFooter = fill(foot, footer);
+  foot.classList.toggle("hidden", !hasFooter);
+  fill(bodyEl, body);
 
   const previousFocus = document.activeElement;
   document.body.style.overflow = "hidden";
@@ -68,8 +90,13 @@ export function openModal({ title = "", subtitle = "", body = null, footer = nul
     el: card,
     body: bodyEl,
     footer: foot,
-    setBody(node) { clear(bodyEl); if (node) bodyEl.appendChild(node); },
-    setFooter(node) { clear(foot); if (node) foot.appendChild(node); }
+    setBody(node) { clear(bodyEl); const next = contentNodes(node, close); if (next) bodyEl.appendChild(next); },
+    setFooter(node) {
+      clear(foot);
+      const next = contentNodes(node, close);
+      if (next) foot.appendChild(next);
+      foot.classList.toggle("hidden", !next);
+    }
   };
 }
 

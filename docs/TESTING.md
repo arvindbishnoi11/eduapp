@@ -5,9 +5,9 @@
 | Command | What it does | Result at delivery |
 |---|---|---|
 | `npm run verify` | all three below in sequence | green |
-| `npm run check` | `scripts/check-syntax.mjs` (`node --check` on every file under `src/`, `functions/`, `tests/`, `scripts/`) + `scripts/check-imports.mjs` (every relative import resolves to an existing file **and** every named import is actually exported — this caught five wrong relative paths that would have broken `/api/content`, `/api/health`, `/api/public/settings`, `/api/banners/track`, `/api/notifications/read` in production) | 88/88 files parse, all imports resolve |
+| `npm run check` | `scripts/check-syntax.mjs` (`node --check` on every file under `src/`, `functions/`, `tests/`, `scripts/`) + `scripts/check-imports.mjs` (every relative import resolves to an existing file **and** every named import is actually exported — this caught five wrong relative paths that would have broken `/api/content`, `/api/health`, `/api/public/settings`, `/api/banners/track`, `/api/notifications/read` in production) | 97/97 files parse, all imports resolve |
 | `npm run lint` | ESLint 9 (`eslint.config.mjs`, flat config, no framework plugins): `no-undef`, unused imports/variables, useless escapes, constant conditions across `src/`, `functions/`, `tests/`, `scripts/`. Caught 7 real defects the syntax check cannot see (unimported `publicAttempt`/`confirmDialog`, a `paint()` call missing its `route` argument, an undefined `row` in the achievement editor, a function reassignment). | 0 errors, 0 warnings |
-| `npm test` | `node --test "tests/**/*.test.js"` | **81 tests, 81 pass, 0 fail** |
+| `npm test` | `node --test "tests/**/*.test.js"` | **102 tests, 102 pass, 0 fail** |
 
 ### Test suites
 
@@ -22,6 +22,8 @@
 | `tests/resources.test.js` | Content API contracts: partial updates keep existing code/banner settings, students never receive admin-only serialisations (access codes, answers, targeting), batch visibility rules, audience/window targeting |
 | `tests/testengine.test.js` | Start/autosave/submit flow against an in-memory repo: server-side grading, legacy `Results` row, idempotent submit, rank only with enough attempts, per-test negative marking |
 | `tests/routes.test.js` | Every Pages Function is invoked the way Cloudflare calls it (single `context` object): handlers exist, unauthenticated calls → 401 `AUTH_REQUIRED` JSON, forged tokens rejected, public routes answer without secrets, 405 with `Allow`, dynamic params flow through the context |
+| `tests/repo-writes.test.js` | Repo write path against an in-memory Sheets client: row numbers are real sheet rows even with blank rows in between (an edit used to overwrite a *different* record), delete + update in one request keeps rows consistent, schema bootstrap survives a tab Google rejects, a second bootstrap never duplicates tabs, legacy header order preserved, inserts batched |
+| `tests/modal-render.test.js` | Admin UI under jsdom: every admin module imports, drawer footers contain Cancel/Save (they used to be dropped — the cause of "buttons do nothing"), required fields block submission with a visible message, a failed save keeps the drawer open, and the Batches page opens its create drawer from the toolbar |
 
 ### Static preview smoke test
 

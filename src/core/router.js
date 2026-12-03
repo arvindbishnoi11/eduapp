@@ -96,9 +96,15 @@ export async function render() {
 
   // Guards run through a hook registered by main.js so auth state stays centralised.
   if (typeof routeGuard === "function") {
-    const redirect = await routeGuard(route, params, query);
+    const verdict = await routeGuard(route, params, query);
     if (token !== renderToken) return; // a newer navigation won the race
-    if (redirect) { navigate(redirect, { replace: true }); return; }
+    // A guard may either redirect (string) or return a node to paint as-is —
+    // used for the "backend unavailable" screen, which must stay on the URL.
+    if (verdict && typeof verdict === "object" && verdict.node) {
+      paint(route.layout || "none", verdict.node, params, query, route);
+      return;
+    }
+    if (typeof verdict === "string" && verdict) { navigate(verdict, { replace: true }); return; }
   }
 
   const layout = route.layout || "none";

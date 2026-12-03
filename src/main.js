@@ -4,7 +4,8 @@
  * preset keeps working exactly as before.
  */
 import { observeAuth } from "./core/auth.js";
-import { loadSession, clearSession, state } from "./core/store.js";
+import { loadSession, clearSession, setUser, state } from "./core/store.js";
+import { backendProblemScreen } from "./core/backend-status.js";
 import { startRouter, registerRoutes, setAppRoot, setShellFactory, render, setRouteGuard } from "./core/router.js";
 import { initTheme } from "./core/theme.js";
 import { toast } from "./core/toast.js";
@@ -129,6 +130,16 @@ function guard(route) {
     const next = encodeURIComponent(location.pathname + location.search);
     return `/login?next=${next}`;
   }
+  // Signed in, but the server session could not be resolved (Sheets secret
+  // missing, service account revoked, Sheets API disabled…). Keep the user on
+  // the page they asked for and explain the real cause: bouncing to /login made
+  // the admin panel look dead and hid the misconfiguration.
+  if (needsAuth && signedIn && !state.session && state.error) {
+    return { node: backendProblemScreen(state.error) };
+  }
+  if (needsAuth && signedIn && !state.session && !state.loading) {
+    return { node: backendProblemScreen({ code: "NETWORK", message: "The session could not be loaded. Retry once the API is reachable." }) };
+  }
   if (signedIn && route.layout === "auth") return "/dashboard";
   if (signedIn && route.path === "/") return "/dashboard";
   const studentProfile = state.session?.profile;
@@ -176,20 +187,23 @@ async function boot() {
 }
 
 async function onAuthChange(user, { initial = false } = {}) {
+  // Record identity before talking to the API: a failed session load must not
+  // make the router believe nobody is signed in.
+  setUser(user);
   if (user) {
     try {
       await loadSession();
     } catch (error) {
-      clearSession();
       if (!isAuthError(error)) {
-        const message = String(error.message || "");
-        const sheetsMissing = error.code === "SHEETS_NOT_CONFIGURED" || /SHEET_JSON/i.test(message);
+        const sheetsMissing = error.code === "SHEETS_NOT_CONFIGURED" || /SHEET_JSON/i.test(String(error.message || ""));
         toast.error(
           sheetsMissing
-            ? "Add the complete Google service-account JSON as SHEET_JSON in Cloudflare Pages → Settings → Variables and Secrets → Production, then redeploy."
-            : (message || "Could not reach the EasyGame API."),
+            ? "Google Sheets is not connected. An administrator must add SHEET_JSON in Cloudflare Pages → Settings → Variables and Secrets (Production and Preview), then redeploy. Nothing in your spreadsheet is lost."
+            : (error.message || "Could not reach the EasyGame API."),
           { title: sheetsMissing ? "Google Sheets setup required" : "Backend unavailable", duration: 16000 }
         );
+      } else {
+        toast.error(error.message || "Your sign-in expired. Please sign in again.", { title: "Session expired" });
       }
     }
   } else {

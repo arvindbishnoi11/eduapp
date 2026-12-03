@@ -69,9 +69,15 @@ export function rowsToObjects(values, idKey = "ID") {
   if (rows.length < 2) return [];
   const headers = (rows[0] || []).map((h, i) => String(h ?? "").trim() || `Column${i + 1}`);
   const out = [];
-  for (const raw of rows.slice(1)) {
+  for (let index = 1; index < rows.length; index++) {
+    const raw = rows[index];
     if (!Array.isArray(raw) || !raw.some(c => String(c ?? "").trim() !== "")) continue;
-    const obj = { __row: out.length + 2 };
+    // `__row` must be the REAL sheet row number (1-based, header = row 1).
+    // Counting only the non-empty rows broke every edit and delete as soon as
+    // the sheet contained one blank row: updates were written over a different
+    // record and deletes removed the wrong row — silent data loss that looked
+    // like "the database is broken again, recreate it".
+    const obj = { __row: index + 1 };
     headers.forEach((h, i) => { obj[h] = raw[i] === undefined || raw[i] === null ? "" : String(raw[i]); });
     if (idKey && !obj.ID) obj.ID = "";
     out.push(obj);
