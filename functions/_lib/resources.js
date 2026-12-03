@@ -381,18 +381,24 @@ function singular(word) { return word.endsWith("s") ? word.slice(0, -1) : word; 
 
 function parseBatch(body, existing, ctx, { partial = false } = {}) {
   const req = (value, field, opts) => partial && (value === undefined) ? existing?.[field] : requireText(value, field, opts);
+  const keep = (value, fallback) => partial && value === undefined ? fallback : value;
+  const startDate = cleanDate(keep(body.startDate, existing?.StartDate), "Start date");
+  const endDate = cleanDate(keep(body.endDate, existing?.EndDate), "End date");
+  if (startDate && endDate && new Date(endDate) < new Date(startDate)) {
+    throw badRequest("End date must be on or after the start date.", "VALIDATION");
+  }
   return {
     Name: req(body.name, "Name", { min: 2, max: 120 }),
     Description: cleanMultiline(body.description, { max: 4000, fallback: existing?.Description || "" }),
-    Thumbnail: safeUrl(body.thumbnail, "Thumbnail"),
-    Banner: safeUrl(body.banner, "Banner"),
+    Thumbnail: safeUrl(keep(body.thumbnail, existing?.Thumbnail), "Thumbnail"),
+    Banner: safeUrl(keep(body.banner, existing?.Banner), "Banner"),
     Exam: optionalText(body.exam, "Exam", { max: 20, fallback: existing?.Exam || "" }),
     Class: optionalText(body.classLevel ?? body.class, "Class", { max: 20, fallback: existing?.Class || "" }),
     TargetYear: optionalText(body.targetYear, "Target year", { max: 10, fallback: existing?.TargetYear || "" }),
     Language: optionalText(body.language, "Language", { max: 30, fallback: existing?.Language || "English" }),
     Teacher: optionalText(body.teacher, "Teacher", { max: 80, fallback: existing?.Teacher || "" }),
-    StartDate: cleanDate(body.startDate, "Start date"),
-    EndDate: cleanDate(body.endDate, "End date"),
+    StartDate: startDate,
+    EndDate: endDate,
     Status: oneOf(body.status, PUBLISH_STATES, "Status", { fallback: existing?.Status || "draft" }),
     AccessType: oneOf(body.accessType, BATCH_ACCESS_TYPES, "Access type", { fallback: existing?.AccessType || "public" }),
     Price: optionalText(body.price, "Price", { max: 40, fallback: existing?.Price || "" }),
@@ -401,20 +407,25 @@ function parseBatch(body, existing, ctx, { partial = false } = {}) {
   };
 }
 
-function parseSeries(body, existing, ctx, { partial = false } = {}) {
+async function parseSeries(body, existing, ctx, { partial = false } = {}) {
   const req = (value, field, opts) => partial && (value === undefined) ? existing?.[field] : requireText(value, field, opts);
+  const keep = (value, fallback) => partial && value === undefined ? fallback : value;
   const batchId = optionalText(body.batchId, "Batch", { max: 64, fallback: existing?.BatchId || "" });
+  const linkedBatch = batchId ? await ctx.repo.find("Batches", batchId) : null;
+  if (batchId && !linkedBatch) throw badRequest("The selected batch does not exist. Refresh the batch list and try again.", "VALIDATION");
+  const subject = optionalText(body.subject, "Subject", { max: 80, fallback: existing?.Subject || "" });
+  if (!partial && !subject) throw badRequest("Subject is required for a lecture series.", "VALIDATION");
   return {
     Title: req(body.title, "Title", { min: 2, max: 160 }),
     Description: cleanMultiline(body.description, { max: 4000, fallback: existing?.Description || "" }),
-    Thumbnail: safeUrl(body.thumbnail, "Thumbnail"),
-    Banner: safeUrl(body.banner, "Banner"),
+    Thumbnail: safeUrl(keep(body.thumbnail, existing?.Thumbnail), "Thumbnail"),
+    Banner: safeUrl(keep(body.banner, existing?.Banner), "Banner"),
     Teacher: optionalText(body.teacher, "Teacher", { max: 80, fallback: existing?.Teacher || "" }),
-    Subject: optionalText(body.subject, "Subject", { max: 80, fallback: existing?.Subject || "" }),
+    Subject: subject,
     Chapter: optionalText(body.chapter, "Chapter", { max: 120, fallback: existing?.Chapter || "" }),
     Topic: optionalText(body.topic, "Topic", { max: 160, fallback: existing?.Topic || "" }),
-    Exam: optionalText(body.exam, "Exam", { max: 20, fallback: existing?.Exam || "" }),
-    Class: optionalText(body.classLevel ?? body.class, "Class", { max: 20, fallback: existing?.Class || "" }),
+    Exam: optionalText(body.exam, "Exam", { max: 20, fallback: linkedBatch?.Exam || existing?.Exam || "" }),
+    Class: optionalText(body.classLevel ?? body.class, "Class", { max: 20, fallback: linkedBatch?.Class || existing?.Class || "" }),
     BatchId: batchId ? safeId(batchId, "Batch") : "",
     Status: oneOf(body.status, PUBLISH_STATES, "Status", { fallback: existing?.Status || "draft" }),
     SortOrder: String(toNumber(body.sortOrder, "Sort order", { min: 0, max: 100000, integer: true, fallback: Number(existing?.SortOrder) || 0 }))
@@ -429,14 +440,23 @@ async function parseLecture(body, existing, ctx, { partial = false } = {}) {
   const status = oneOf(body.status, PUBLISH_STATES, "Status", { fallback: existing?.Status || "draft" });
   const seriesId = optionalText(body.seriesId, "Series", { max: 64, fallback: existing?.SeriesId || "" }) || "";
   const linkedSeries = seriesId ? await ctx.repo.find("Series", seriesId) : null;
+  if (seriesId && !linkedSeries) throw badRequest("The selected lecture series does not exist. Refresh the series list and try again.", "VALIDATION");
+  const requestedBatchId = cleanText(body.batchId, { max: 64 });
+  const batchId = requestedBatchId || linkedSeries?.BatchId || (partial ? existing?.BatchId : "") || "";
+  if (linkedSeries?.BatchId && batchId && linkedSeries.BatchId !== batchId) {
+    throw badRequest("This series belongs to a different batch. Choose the series batch or clear the series selection.", "VALIDATION");
+  }
+  if (batchId && !await ctx.repo.find("Batches", batchId)) {
+    throw badRequest("The selected batch does not exist. Refresh the batch list and try again.", "VALIDATION");
+  }
   return {
     Title: req(body.title, "Title", { min: 2, max: 200 }),
     SeriesId: seriesId,
-    BatchId: optionalText(body.batchId, "Batch", { max: 64, fallback: linkedSeries?.BatchId || existing?.BatchId || "" }) || "",
+    BatchId: batchId,
     YouTubeId: youtubeId,
     URL: url || (youtubeId ? `https://www.youtube.com/watch?v=${youtubeId}` : ""),
     Description: cleanMultiline(body.description, { max: 8000, fallback: existing?.Description || "" }),
-    Thumbnail: safeUrl(body.thumbnail, "Thumbnail"),
+    Thumbnail: safeUrl(partial && body.thumbnail === undefined ? existing?.Thumbnail : body.thumbnail, "Thumbnail"),
     DurationSec: String(toNumber(body.durationSec, "Duration", { min: 0, max: 86400, integer: true, fallback: Number(existing?.DurationSec) || 0 })),
     Teacher: optionalText(body.teacher, "Teacher", { max: 80, fallback: linkedSeries?.Teacher || existing?.Teacher || "" }),
     Subject: optionalText(body.subject, "Subject", { max: 80, fallback: linkedSeries?.Subject || existing?.Subject || "" }),
