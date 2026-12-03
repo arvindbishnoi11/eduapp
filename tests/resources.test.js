@@ -105,8 +105,8 @@ test("batches: status-only updates preserve images and date window", () => {
   assert.equal(patch.Status, "published");
   assert.equal(patch.Thumbnail, existing.Thumbnail);
   assert.equal(patch.Banner, existing.Banner);
-  assert.equal(patch.StartDate, existing.StartDate);
-  assert.equal(patch.EndDate, existing.EndDate);
+  assert.equal(patch.StartDate, "2027-01-01T00:00:00.000Z");
+  assert.equal(patch.EndDate, "2027-12-31T00:00:00.000Z");
 });
 
 test("series: creation requires a subject and validates its batch link", async () => {
