@@ -5,7 +5,7 @@
   "type": "module",
   "description": "EasyGame — premium JEE/NEET learning platform (Cloudflare Pages + Firebase Auth + Google Sheets)",
   "scripts": {
-    "test": "node --test \"tests/**/*.test.js\"",
+    "test": "node --test tests/*.test.js",
     "check": "node scripts/check-syntax.mjs && node scripts/check-imports.mjs",
     "lint": "eslint --no-config-lookup --config eslint.config.mjs \"src/**/*.js\" \"functions/**/*.js\" \"tests/**/*.js\" \"scripts/**/*.mjs\"",
     "verify": "npm run check && npm run lint && npm test",

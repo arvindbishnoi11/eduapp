@@ -93,3 +93,63 @@ test("attempts: ranks are null (not fabricated) when the sheet holds no rank", (
   assert.equal(a.percentile, null);
   assert.equal(a.percentage, 0, "percentage is the stored value, never recomputed client-side");
 });
+
+
+test("batches: status-only updates preserve images and date window", () => {
+  const existing = {
+    ID: "bat_1", Name: "JEE 2027", Thumbnail: "https://cdn.example/batch.png",
+    Banner: "https://cdn.example/banner.png", StartDate: "2027-01-01",
+    EndDate: "2027-12-31", Status: "draft"
+  };
+  const patch = RESOURCES.batches.parse({ status: "published" }, existing, {}, { partial: true });
+  assert.equal(patch.Status, "published");
+  assert.equal(patch.Thumbnail, existing.Thumbnail);
+  assert.equal(patch.Banner, existing.Banner);
+  assert.equal(patch.StartDate, "2027-01-01T00:00:00.000Z");
+  assert.equal(patch.EndDate, "2027-12-31T00:00:00.000Z");
+});
+
+test("series: creation requires a subject and validates its batch link", async () => {
+  const repo = { find: async (tab, id) => tab === "Batches" && id === "bat_1" ? { ID: id, Exam: "JEE", Class: "Class 11" } : null };
+  await assert.rejects(
+    RESOURCES.series.parse({ title: "Physics", batchId: "bat_1" }, null, { repo }),
+    /Subject is required/i
+  );
+  const row = await RESOURCES.series.parse({ title: "Physics", subject: "Physics", batchId: "bat_1" }, null, { repo });
+  assert.equal(row.BatchId, "bat_1");
+  assert.equal(row.Exam, "JEE");
+  assert.equal(row.Class, "Class 11");
+  await assert.rejects(
+    RESOURCES.series.parse({ title: "Physics", subject: "Physics", batchId: "missing" }, null, { repo }),
+    /batch does not exist/i
+  );
+});
+
+test("lectures: series and batch links must exist and agree; series metadata is inherited", async () => {
+  const series = { ID: "ser_1", BatchId: "bat_1", Subject: "Chemistry", Chapter: "Atomic Structure", Teacher: "A Teacher" };
+  const repo = {
+    find: async (tab, id) => tab === "Series" && id === "ser_1" ? series
+      : tab === "Batches" && id === "bat_1" ? { ID: id } : null
+  };
+  const row = await RESOURCES.lectures.parse({
+    title: "Lecture 1", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", seriesId: "ser_1"
+  }, null, { repo });
+  assert.equal(row.SeriesId, "ser_1");
+  assert.equal(row.BatchId, "bat_1");
+  assert.equal(row.Subject, "Chemistry");
+  assert.equal(row.Chapter, "Atomic Structure");
+  assert.equal(row.Teacher, "A Teacher");
+  await assert.rejects(
+    RESOURCES.lectures.parse({
+      title: "Lecture 1", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      seriesId: "ser_1", batchId: "bat_2"
+    }, null, { repo }),
+    /different batch/i
+  );
+  await assert.rejects(
+    RESOURCES.lectures.parse({
+      title: "Lecture 1", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", seriesId: "missing"
+    }, null, { repo }),
+    /series does not exist/i
+  );
+});
